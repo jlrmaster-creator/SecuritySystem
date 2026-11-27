@@ -82,9 +82,10 @@ export const approveGroupRequest = async (requestId, groupId, userId) => {
     members: arrayUnion(userId),
     pendingMembers: arrayRemove(userId)
   })
-  batch.update(doc(db, 'users', userId), {
-    groups: arrayUnion(groupId)
-  })
+  // Do NOT write users/{userId} here: rules only let each user edit their own
+  // profile, so an admin updating the applicant's document made the whole
+  // batch fail with "Missing or insufficient permissions". The applicant's
+  // profile is reconciled by their own client in syncProfileGroups().
   batch.delete(doc(db, 'groupRequests', requestId))
   await batch.commit()
 }
@@ -113,6 +114,21 @@ export const leaveGroup = async (userId, groupId) => {
 }
 
 // ── GET GROUPS (real-time) ───────────────────────────────
+// `users/{uid}.groups` is used by the rules to let members read each other's
+// profiles. Only the owner may write that list, so after an approval the new
+// member adds the group from their own session instead of the admin doing it.
+const syncProfileGroups = async (userId, groupIds) => {
+  if (groupIds.length === 0) return
+  const profileRef = doc(db, 'users', userId)
+  const snap = await getDoc(profileRef)
+  if (!snap.exists()) return
+  const stored = snap.data().groups
+  const current = Array.isArray(stored) ? stored : []
+  const missing = groupIds.filter(id => !current.includes(id))
+  if (missing.length === 0) return
+  await updateDoc(profileRef, { groups: arrayUnion(...missing) })
+}
+
 export const subscribeToUserGroups = (userId, callback) => {
   const q = query(
     collection(db, 'groups'),
@@ -121,6 +137,9 @@ export const subscribeToUserGroups = (userId, callback) => {
   return onSnapshot(q, (snap) => {
     const groups = snap.docs.map(d => ({ id: d.id, ...d.data() }))
     callback(groups)
+    syncProfileGroups(userId, groups.map(group => group.id)).catch(err =>
+      console.warn('No se pudo sincronizar los grupos del perfil', err)
+    )
   }, console.error)
 }
 

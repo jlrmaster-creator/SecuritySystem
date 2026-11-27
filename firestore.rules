@@ -16,6 +16,17 @@ service cloud.firestore {
         && request.auth.uid in get(/databases/$(database)/documents/groups/$(groupId)).data.admins;
     }
 
+    // The owner keeps management rights even if an older group document was
+    // created without (or later lost) the `admins` entry. Must match the UI's
+    // `canManageSelectedGroup` check.
+    function canManageGroup(groupId) {
+      let group = get(/databases/$(database)/documents/groups/$(groupId)).data;
+      return isAuthenticated() && (
+        request.auth.uid == group.createdBy ||
+        request.auth.uid in group.get('admins', [])
+      );
+    }
+
     function groupContainsUsers(groupId, firstUserId, secondUserId) {
       let group = get(/databases/$(database)/documents/groups/$(groupId)).data;
       return firstUserId in group.members && secondUserId in group.members;
@@ -95,10 +106,7 @@ service cloud.firestore {
       allow get: if isAuthenticated();
       allow create: if isAuthenticated()
         && request.resource.data.createdBy == request.auth.uid
-        && (
-          get(/databases/$(database)/documents/groups/$(request.resource.data.groupId)).data.createdBy == request.auth.uid ||
-          request.auth.uid in get(/databases/$(database)/documents/groups/$(request.resource.data.groupId)).data.admins
-        )
+        && canManageGroup(request.resource.data.groupId)
         && request.resource.data.used == false
         && request.resource.data.expiresAt > request.time;
       allow update: if isAuthenticated()
@@ -113,10 +121,8 @@ service cloud.firestore {
       allow create: if isAuthenticated()
         && request.resource.data.userId == request.auth.uid
         && !(request.auth.uid in get(/databases/$(database)/documents/groups/$(request.resource.data.groupId)).data.members);
-      allow get, list: if isAuthenticated()
-        && request.auth.uid in get(/databases/$(database)/documents/groups/$(resource.data.groupId)).data.admins;
-      allow delete: if isAuthenticated()
-        && request.auth.uid in get(/databases/$(database)/documents/groups/$(resource.data.groupId)).data.admins;
+      allow get, list: if canManageGroup(resource.data.groupId);
+      allow delete: if canManageGroup(resource.data.groupId);
     }
 
     // Groups: membership is granted only by an administrator.
@@ -131,7 +137,7 @@ service cloud.firestore {
         && request.resource.data.pendingMembers == [];
       allow update: if isAuthenticated() && (
         (
-          (request.auth.uid == resource.data.createdBy || request.auth.uid in resource.data.admins)
+          canManageGroup(groupId)
           && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
             'name', 'description', 'members', 'admins', 'pendingMembers'
           ])
