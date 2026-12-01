@@ -4,6 +4,7 @@ import {
   getDoc, arrayUnion, arrayRemove, writeBatch, Timestamp
 } from 'firebase/firestore'
 import { db } from './firebase'
+import { ensureGroupKey, rotateGroupKey } from './cryptoService'
 
 // Simple cache for group members (30s TTL)
 const membersCache = new Map()
@@ -32,6 +33,7 @@ export const createGroup = async (userId, name, description = '') => {
   await updateDoc(doc(db, 'users', userId), {
     groups: arrayUnion(ref.id)
   })
+  await ensureGroupKey(userId, ref.id, [userId])
   return { id: ref.id, inviteToken, expiresAt }
 }
 
@@ -76,7 +78,10 @@ export const requestToJoinGroup = async (userId, token) => {
   return { id: groupId, requestId: requestRef.id, pending: true }
 }
 
-export const approveGroupRequest = async (requestId, groupId, userId) => {
+export const approveGroupRequest = async (requestId, groupId, userId, adminId, memberIds = []) => {
+  // Rotar antes de conceder el acceso: los mensajes posteriores usan una clave
+  // que el nuevo miembro sí posee y cualquier miembro expulsado no recibe.
+  await rotateGroupKey(adminId, groupId, [...memberIds, userId])
   const batch = writeBatch(db)
   batch.update(doc(db, 'groups', groupId), {
     members: arrayUnion(userId),

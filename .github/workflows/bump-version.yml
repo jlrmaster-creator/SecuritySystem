@@ -13,7 +13,9 @@ permissions:
 
 jobs:
   bump-version:
-    if: github.actor != 'github-actions'
+    # `[skip bump]` permite que un push normal dispare el deploy sin que este
+    # workflow haga un segundo bump y provoque otro despliegue.
+    if: github.actor != 'github-actions' && !contains(github.event.head_commit.message, '[skip bump]')
     runs-on: ubuntu-latest
     steps:
       - name: Checkout

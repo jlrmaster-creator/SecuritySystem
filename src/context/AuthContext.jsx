@@ -1,5 +1,6 @@
 import { createContext, useContext, useEffect, useRef, useState } from 'react'
 import { onAuthChange, getUserProfile, logoutUser } from '../services/authService'
+import { ensureIdentity } from '../services/cryptoService'
 
 const AuthContext = createContext(null)
 
@@ -19,6 +20,11 @@ export const AuthProvider = ({ children }) => {
       if (firebaseUser) {
         const prof = await getUserProfile(firebaseUser.uid)
         setProfile(prof)
+        // Publica la clave pública X25519 para que un administrador pueda
+        // entregarle claves de grupo. Nunca bloquea el inicio de sesión.
+        ensureIdentity(firebaseUser.uid).catch(err =>
+          console.warn('No se pudo publicar la clave pública', err)
+        )
       }
       setLoading(false)
     })

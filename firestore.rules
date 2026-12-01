@@ -96,8 +96,19 @@ service cloud.firestore {
           request.resource.data.uid == userId
         )
         && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
-          'displayName', 'photoURL', 'groups', 'email', 'uid', 'createdAt', 'retentionDays'
+          'displayName', 'photoURL', 'groups', 'email', 'uid', 'createdAt', 'retentionDays', 'publicKey'
         ]);
+      allow delete: if false;
+    }
+
+    // Public X25519 keys only. This is not a user directory: it contains no
+    // email, name or phone, and list queries are forbidden. Anyone authenticated
+    // can fetch a key to wrap a group key for that member; only the owner can
+    // publish or replace their own key.
+    match /userKeys/{userId} {
+      allow get: if isAuthenticated();
+      allow list: if false;
+      allow create, update: if isAuthenticated() && request.auth.uid == userId;
       allow delete: if false;
     }
 
@@ -125,6 +136,21 @@ service cloud.firestore {
       allow delete: if canManageGroup(resource.data.groupId);
     }
 
+    // Wrapped group keys, one document per member and key version. Members can
+    // only read their own wrapped key; only group managers can distribute keys.
+    // `uid` is stored in the document so list queries can be filtered by it
+    // (rules cannot use the `{memberId}` path variable for a collection query).
+    match /groupKeys/{groupId}/versions/{version}/members/{memberId} {
+      allow get: if isAuthenticated() && request.auth.uid == memberId;
+      allow list: if isAuthenticated() && resource.data.uid == request.auth.uid;
+      allow create, update: if canManageGroup(groupId)
+        && request.resource.data.uid == memberId
+        && request.resource.data.nonce is string
+        && request.resource.data.wrappedKey is string
+        && request.resource.data.wrappedByPublicKey is string;
+      allow delete: if canManageGroup(groupId);
+    }
+
     // Groups: membership is granted only by an administrator.
     match /groups/{groupId} {
       allow get: if isAuthenticated()
@@ -139,8 +165,17 @@ service cloud.firestore {
         (
           canManageGroup(groupId)
           && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
-            'name', 'description', 'members', 'admins', 'pendingMembers'
+            'name', 'description', 'members', 'admins', 'pendingMembers', 'keyVersion'
           ])
+        ) ||
+        (
+          // Legacy groups have no keyVersion. Any current member may bootstrap
+          // version 1 once so messages can start being encrypted; after that,
+          // only a manager changes keyVersion (branch above).
+          resource.data.get('keyVersion', 0) == 0 &&
+          request.resource.data.diff(resource.data).affectedKeys().hasOnly(['keyVersion']) &&
+          request.resource.data.keyVersion == 1 &&
+          request.auth.uid in resource.data.members
         ) ||
         (
           request.resource.data.diff(resource.data).affectedKeys().hasOnly(['pendingMembers']) &&
@@ -194,7 +229,7 @@ service cloud.firestore {
           resource.data.isShared == false &&
           canReadMessage(resource.data) &&
           request.resource.data.diff(resource.data).affectedKeys().hasOnly([
-            'title', 'description', 'status', 'updatedAt'
+            'title', 'description', 'status', 'updatedAt', 'cryptoMeta'
           ])
         ) ||
         (

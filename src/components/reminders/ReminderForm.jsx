@@ -1,10 +1,12 @@
 import { useEffect, useState } from 'react'
+import VoiceModal from './VoiceModal'
 
 const emptyForm = { title: '', description: '', groupId: '' }
 
 export default function ReminderForm({ initial, groups = [], replyTo, onSubmit, onCancel, loading }) {
   const [form, setForm] = useState(emptyForm)
   const [error, setError] = useState('')
+  const [dictating, setDictating] = useState(false)
 
   useEffect(() => {
     setForm(initial
@@ -40,7 +42,17 @@ export default function ReminderForm({ initial, groups = [], replyTo, onSubmit, 
       </div>
 
       <div className="form-group">
-        <label className="form-label">Mensaje</label>
+        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
+          <label className="form-label">Mensaje</label>
+          <button
+            type="button"
+            className="btn btn-ghost btn-sm"
+            onClick={() => setDictating(true)}
+            title="Dictar con voz (procesamiento local)"
+          >
+            🎤 Dictar
+          </button>
+        </div>
         <textarea
           className="form-textarea"
           placeholder="Escribe el contenido del mensaje..."
@@ -50,6 +62,12 @@ export default function ReminderForm({ initial, groups = [], replyTo, onSubmit, 
           rows={6}
         />
       </div>
+
+      <VoiceModal
+        open={dictating}
+        onClose={() => setDictating(false)}
+        onResult={(text) => set('description', [form.description, text].filter(Boolean).join(' ').trim())}
+      />
 
       {!replyTo && <div className="form-group">
         <label className="form-label">Compartir con un grupo</label>

@@ -1,77 +1,80 @@
-import { useState, useEffect, useRef } from 'react'
+import { useEffect, useRef, useState } from 'react'
+import { startDictation } from '../../services/speechService'
 import { parseVoiceText } from '../../utils/voiceUtils'
 import Modal from '../shared/Modal'
 
-export default function VoiceModal({ open, onClose, onResult }) {
-  const [transcript, setTranscript] = useState('')
+// Dictado local (Whisper en WebAssembly). `mode="text"` devuelve el texto tal
+// cual; `mode="reminder"` interpreta también fecha/hora para crear recordatorios.
+export default function VoiceModal({ open, onClose, onResult, mode = 'text' }) {
+  const [status, setStatus] = useState('Solicitando micrófono…')
   const [listening, setListening] = useState(false)
-  const [error, setError] = useState(null)
-  const recognitionRef = useRef(null)
+  const [busy, setBusy] = useState(false)
+  const controllerRef = useRef(null)
+  const activeRef = useRef(false)
 
   useEffect(() => {
     if (!open) {
-      if (recognitionRef.current) {
-        recognitionRef.current.stop()
-        recognitionRef.current = null
-      }
-      setTranscript('')
+      controllerRef.current?.cancel()
+      controllerRef.current = null
+      activeRef.current = false
       setListening(false)
-      setError(null)
-      return
+      setBusy(false)
+      setStatus('Solicitando micrófono…')
+      return undefined
     }
 
-    const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition
-    if (!SpeechRecognition) {
-      setError('Tu navegador no soporta reconocimiento de voz. Usa Chrome en Android o Edge.')
-      return
-    }
+    let cancelled = false
+    activeRef.current = true
+    setListening(true)
+    setBusy(false)
+    setStatus('Solicitando micrófono…')
 
-    const recognition = new SpeechRecognition()
-    recognition.lang = 'es-ES'
-    recognition.continuous = false
-    recognition.interimResults = true
-
-    recognition.onstart = () => setListening(true)
-
-    recognition.onresult = (event) => {
-      let final = ''
-      for (let i = event.resultIndex; i < event.results.length; i++) {
-        const text = event.results[i][0].transcript
-        if (event.results[i].isFinal) final += text
-      }
-      if (final) {
-        setTranscript(final)
-        const parsed = parseVoiceText(final)
-        if (parsed) {
-          recognition.stop()
-          onResult(parsed)
-          onClose()
+    startDictation(setStatus)
+      .then((controller) => {
+        if (cancelled) {
+          controller.cancel()
+          return
         }
-      } else {
-        setTranscript(event.results[event.results.length - 1][0].transcript)
-      }
-    }
-
-    recognition.onerror = (event) => {
-      if (event.error === 'no-speech') {
-        setError('No se detectó voz. Intenta de nuevo.')
-      } else if (event.error === 'not-allowed') {
-        setError('Permiso de micrófono denegado. Concede acceso en los ajustes.')
-      } else {
-        setError(`Error: ${event.error}`)
-      }
-      setListening(false)
-    }
-
-    recognition.onend = () => setListening(false)
-
-    recognition.start()
-    recognitionRef.current = recognition
+        controllerRef.current = controller
+        setStatus('Escuchando… pulsa «Terminar» cuando acabes')
+      })
+      .catch((error) => {
+        if (cancelled) return
+        setListening(false)
+        setStatus(error.message || 'No se pudo acceder al micrófono')
+      })
 
     return () => {
-      try { recognition.stop() } catch {}
+      cancelled = true
+      activeRef.current = false
+      controllerRef.current?.cancel()
+      controllerRef.current = null
     }
   }, [open])
+
+  const handleStop = async () => {
+    const controller = controllerRef.current
+    if (!controller || busy) return
+    setBusy(true)
+    setListening(false)
+    setStatus('Transcribiendo en el dispositivo…')
+    try {
+      const transcript = await controller.stop()
+      if (!activeRef.current) return
+      if (!transcript) {
+        setStatus('No se detectó voz. Inténtalo de nuevo.')
+        setBusy(false)
+        return
+      }
+      const result = mode === 'reminder' ? (parseVoiceText(transcript) || { title: transcript }) : transcript
+      onResult(result)
+      onClose()
+    } catch (error) {
+      if (!activeRef.current) return
+      setStatus(error.message || 'No se pudo transcribir el audio')
+      setBusy(false)
+    }
+  }
 
   return (
     <Modal open={open} onClose={onClose}>
@@ -94,23 +97,25 @@ export default function VoiceModal({ open, onClose, onResult }) {
           </svg>
         </div>
 
-        {error ? (
-          <p style={{ color: 'var(--red)', textAlign: 'center', fontSize: '0.9rem' }}>{error}</p>
-        ) : (
-          <p style={{ color: 'var(--text-secondary)', textAlign: 'center', fontStyle: 'italic', minHeight: 24 }}>
-            {listening ? (transcript || 'Escuchando...') : 'Procesando...'}
-          </p>
-        )}
-
-        <p style={{ fontSize: '0.8rem', color: 'var(--text-muted)', textAlign: 'center' }}>
-          {listening
-            ? 'Di algo como "Comprar leche mañana a las 5"'
-            : (error ? 'Toca "Cerrar" e intenta de nuevo' : '')}
+        <p style={{ color: 'var(--text-secondary)', textAlign: 'center', fontSize: '0.9rem', minHeight: 24 }}>
+          {status}
         </p>
 
-        <button className="btn btn-ghost" onClick={onClose} style={{ marginTop: 8 }}>
-          Cerrar
-        </button>
+        <p style={{ fontSize: '0.75rem', color: 'var(--text-muted)', textAlign: 'center' }}>
+          El audio se procesa en tu dispositivo. La primera vez se descarga el modelo (~40 MB).
+        </p>
+
+        <div style={{ display: 'flex', gap: 8, width: '100%' }}>
+          <button className="btn btn-ghost" style={{ flex: 1 }} onClick={onClose}>Cancelar</button>
+          <button
+            className="btn btn-primary"
+            style={{ flex: 1 }}
+            onClick={handleStop}
+            disabled={!controllerRef.current || busy}
+          >
+            {busy ? 'Procesando…' : 'Terminar y transcribir'}
+          </button>
+        </div>
       </div>
 
       <style>{`

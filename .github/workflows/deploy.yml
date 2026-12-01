@@ -27,6 +27,14 @@ jobs:
           node-version: 20
           cache: 'npm'
 
+      # firebase-tools 13 (fijado en package.json) necesita Java >= 11 para el
+      # emulador de Firestore. 17 es la versión instalada en local.
+      - name: Setup Java for Firestore emulator
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
       - name: Configure GitHub Pages
         uses: actions/configure-pages@v5
 
@@ -36,6 +44,9 @@ jobs:
 
       - name: Install dependencies
         run: npm ci
+
+      - name: Test Firestore rules and message crypto
+        run: npm test
         
       - name: Build project
         run: npm run build

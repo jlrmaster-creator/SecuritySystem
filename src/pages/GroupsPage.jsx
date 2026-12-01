@@ -118,7 +118,9 @@ export default function GroupsPage() {
     try {
       const request = pendingRequests.find(item => item.userId === memberId)
       if (!request) return
-      await approveGroupRequest(request.id, selectedGroup.id, memberId)
+      await approveGroupRequest(
+        request.id, selectedGroup.id, memberId, user.uid, selectedGroup.members || []
+      )
       setPendingRequests(items => items.filter(item => item.id !== request.id))
       setSelectedGroup(group => ({ ...group, members: [...(group.members || []), memberId] }))
       toast.success('Solicitud aprobada')

@@ -4,6 +4,7 @@ import {
   getDoc, getDocs, deleteField, Timestamp
 } from 'firebase/firestore'
 import { db } from './firebase'
+import { ensureGroupKey, getGroupKey, encryptMessage, decryptMessage } from './cryptoService'
 
 // ── PRIVACIDAD: retención de 7 días ─────────────────────
 // Todo mensaje nuevo lleva `expiresAt`. La política TTL de Firestore (que se
@@ -36,9 +37,10 @@ export const sendMessageToGroup = async (userId, data, group) => {
     threadId,
     ...(data.parentId ? { parentId: data.parentId } : {})
   }
+  const { version, key } = await ensureGroupKey(userId, group.id, group.members || [])
+  const encrypted = encryptMessage(data.title, data.description || '', key, version)
   batch.set(ownRef, {
-    title: data.title,
-    description: data.description,
+    ...encrypted,
     ownerId: userId,
     isShared: false,
     sharedFrom: null,
@@ -54,8 +56,7 @@ export const sendMessageToGroup = async (userId, data, group) => {
     const reminderRef = doc(collection(db, 'reminders'))
     const logRef = doc(collection(db, 'sharedReminders'))
     batch.set(reminderRef, {
-      title: data.title,
-      description: data.description,
+      ...encrypted,
       ownerId: memberId,
       isShared: true,
       sharedFrom: userId,
@@ -100,8 +101,24 @@ export const subscribeToMyReminders = (userId, callback) => {
     collection(db, 'reminders'),
     where('ownerId', '==', userId)
   )
-  return onSnapshot(q, (snap) => {
-    const reminders = snap.docs.map(d => ({ id: d.id, ...d.data() }))
+  return onSnapshot(q, async (snap) => {
+    const docs = snap.docs.map(d => ({ id: d.id, ...d.data() }))
+    // El contenido se descifra aquí, antes de llegar a la interfaz, para que
+    // tarjetas, detalle y edición vean siempre texto plano. Los mensajes
+    // antiguos sin `cryptoMeta` siguen siendo legibles tal cual.
+    const reminders = await Promise.all(docs.map(async (reminder) => {
+      if (!reminder.cryptoMeta) return reminder
+      try {
+        const { title, description } = await decryptMessage(reminder, userId)
+        return { ...reminder, title, description }
+      } catch {
+        return {
+          ...reminder,
+          title: '🔒 Mensaje cifrado',
+          description: 'No se pudo descifrar con tus claves actuales'
+        }
+      }
+    }))
     callback(reminders)
   }, console.error)
 }
@@ -153,9 +170,14 @@ export const subscribeToPendingShared = (userId, callback) => {
 }
 
 // ── UPDATE ───────────────────────────────────────────────
-export const updateReminder = async (reminderId, data) => {
+export const updateReminder = async (reminderId, data, reminder, userId) => {
+  let fields = data
+  if (reminder?.cryptoMeta && reminder.groupId && userId) {
+    const key = await getGroupKey(userId, reminder.groupId, reminder.cryptoMeta.keyVersion)
+    fields = encryptMessage(data.title, data.description || '', key, reminder.cryptoMeta.keyVersion)
+  }
   await updateDoc(doc(db, 'reminders', reminderId), {
-    ...data,
+    ...fields,
     updatedAt: serverTimestamp()
   })
 }

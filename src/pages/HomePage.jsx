@@ -97,7 +97,7 @@ export default function HomePage() {
   const handleEdit = async (data) => {
     setLoading(true)
     try {
-      await updateReminder(editTarget.id, { title: data.title, description: data.description })
+      await updateReminder(editTarget.id, { title: data.title, description: data.description }, editTarget, user.uid)
       toast.success('Mensaje actualizado')
       closeForm()
     } catch (error) {
