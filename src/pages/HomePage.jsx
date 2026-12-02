@@ -5,6 +5,7 @@ import { subscribeToUserGroups } from '../services/groupsService'
 import { createReminder, deleteReminder, markThreadAsRead, replyToMessage, retractMessageForEveryone, sendMessageToGroup, updateReminder } from '../services/remindersService'
 import ReminderCard from '../components/reminders/ReminderCard'
 import ReminderForm from '../components/reminders/ReminderForm'
+import VoiceModal from '../components/reminders/VoiceModal'
 import Modal from '../components/shared/Modal'
 import Header from '../components/layout/Header'
 import { PlusIcon } from '../components/shared/Icons'
@@ -20,6 +21,7 @@ export default function HomePage() {
   const [replyTarget, setReplyTarget] = useState(null)
   const [replyText, setReplyText] = useState('')
   const [sendingReply, setSendingReply] = useState(false)
+  const [dictatingReply, setDictatingReply] = useState(false)
   const [sentThread, setSentThread] = useState(null)
   const [loading, setLoading] = useState(false)
   const [collapsedThreads, setCollapsedThreads] = useState({})
@@ -38,6 +40,10 @@ export default function HomePage() {
       setReadThreads({})
     }
   }, [user])
+
+  useEffect(() => {
+    setDictatingReply(false)
+  }, [replyTarget])
 
   const messages = useMemo(
     () => reminders.filter(message => !message.isShared || message.status === 'accepted'),
@@ -279,8 +285,19 @@ export default function HomePage() {
                   )}
                   {replyTarget && (replyTarget.threadId || replyTarget.id) === threadKey && (
                     <form onSubmit={handleReply} style={{ marginLeft: 18, display: 'flex', flexDirection: 'column', gap: 8 }}>
-                      <div style={{ fontSize: '0.8rem', color: 'var(--text-muted)' }}>
-                        Respondiendo a <strong>{replyTarget.title}</strong>
+                      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
+                        <div style={{ fontSize: '0.8rem', color: 'var(--text-muted)' }}>
+                          Respondiendo a <strong>{replyTarget.title}</strong>
+                        </div>
+                        <button
+                          type="button"
+                          className="btn btn-ghost btn-sm"
+                          onClick={() => setDictatingReply(true)}
+                          disabled={sendingReply}
+                          title="Dictar la respuesta con voz (servicio de voz del sistema)"
+                        >
+                          🎤 Dictar
+                        </button>
                       </div>
                       <textarea
                         className="form-textarea"
@@ -344,6 +361,12 @@ export default function HomePage() {
           loading={loading}
         />
       </Modal>
+      <VoiceModal
+        open={dictatingReply}
+        initialText={replyText}
+        onClose={() => setDictatingReply(false)}
+        onResult={setReplyText}
+      />
     </>
   )
 }
