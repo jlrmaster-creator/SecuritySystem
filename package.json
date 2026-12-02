@@ -1,7 +1,7 @@
 {
   "name": "securitysystem",
   "private": true,
-  "version": "1.0.33",
+  "version": "1.0.34",
   "type": "module",
   "scripts": {
     "dev": "vite",
@@ -10,7 +10,6 @@
     "test": "node scripts/test-rules.mjs"
   },
   "dependencies": {
-    "@huggingface/transformers": "^4.3.2",
     "@noble/ciphers": "^2.4.0",
     "@noble/curves": "^2.4.0",
     "@noble/hashes": "^2.4.0",

@@ -48,7 +48,7 @@ export default function ReminderForm({ initial, groups = [], replyTo, onSubmit, 
             type="button"
             className="btn btn-ghost btn-sm"
             onClick={() => setDictating(true)}
-            title="Dictar con voz (procesamiento local)"
+            title="Dictar con voz (servicio de voz del sistema)"
           >
             🎤 Dictar
           </button>
@@ -65,8 +65,9 @@ export default function ReminderForm({ initial, groups = [], replyTo, onSubmit, 
 
       <VoiceModal
         open={dictating}
+        initialText={form.description}
         onClose={() => setDictating(false)}
-        onResult={(text) => set('description', [form.description, text].filter(Boolean).join(' ').trim())}
+        onResult={(text) => set('description', text)}
       />
 
       {!replyTo && <div className="form-group">

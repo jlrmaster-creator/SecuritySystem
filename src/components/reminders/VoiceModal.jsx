@@ -1,16 +1,24 @@
 import { useEffect, useRef, useState } from 'react'
-import { startDictation } from '../../services/speechService'
+import {
+  appendText,
+  messageForError,
+  privacyNote,
+  startDictation,
+  unavailableMessage
+} from '../../services/speechService'
 import { parseVoiceText } from '../../utils/voiceUtils'
 import Modal from '../shared/Modal'
 
-// Dictado local (Whisper en WebAssembly). `mode="text"` devuelve el texto tal
-// cual; `mode="reminder"` interpreta también fecha/hora para crear recordatorios.
-export default function VoiceModal({ open, onClose, onResult, mode = 'text' }) {
+// Dictado con el servicio de voz del sistema (Web Speech API). `mode="text"`
+// devuelve el texto tal cual; `mode="reminder"` interpreta también fecha/hora.
+export default function VoiceModal({ open, onClose, onResult, mode = 'text', initialText = '' }) {
   const [status, setStatus] = useState('Solicitando micrófono…')
+  const [transcript, setTranscript] = useState('')
   const [listening, setListening] = useState(false)
   const [busy, setBusy] = useState(false)
   const controllerRef = useRef(null)
   const activeRef = useRef(false)
+  const baseRef = useRef(initialText)
 
   useEffect(() => {
     if (!open) {
@@ -19,29 +27,45 @@ export default function VoiceModal({ open, onClose, onResult, mode = 'text' }) {
       activeRef.current = false
       setListening(false)
       setBusy(false)
+      setTranscript('')
       setStatus('Solicitando micrófono…')
       return undefined
     }
 
     let cancelled = false
     activeRef.current = true
-    setListening(true)
+    baseRef.current = initialText
+    setTranscript('')
+    setListening(false)
     setBusy(false)
     setStatus('Solicitando micrófono…')
 
-    startDictation(setStatus)
+    startDictation(setStatus, {
+      onPartial: (words) => {
+        if (!cancelled && activeRef.current) setTranscript(words)
+      },
+      onListeningChanged: (value) => {
+        if (!cancelled && activeRef.current) setListening(value)
+      },
+      onError: (error) => {
+        if (!cancelled && activeRef.current) {
+          setStatus(messageForError(error))
+          setListening(false)
+          setBusy(false)
+        }
+      }
+    })
       .then((controller) => {
         if (cancelled) {
           controller.cancel()
           return
         }
         controllerRef.current = controller
-        setStatus('Escuchando… pulsa «Terminar» cuando acabes')
       })
       .catch((error) => {
         if (cancelled) return
+        setStatus(error.message || unavailableMessage)
         setListening(false)
-        setStatus(error.message || 'No se pudo acceder al micrófono')
       })
 
     return () => {
@@ -50,6 +74,9 @@ export default function VoiceModal({ open, onClose, onResult, mode = 'text' }) {
       controllerRef.current?.cancel()
       controllerRef.current = null
     }
+    // initialText se lee al abrir; cambiar el campo mientras se dicta no debe
+    // reiniciar el micrófono.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open])
 
   const handleStop = async () => {
@@ -57,21 +84,22 @@ export default function VoiceModal({ open, onClose, onResult, mode = 'text' }) {
     if (!controller || busy) return
     setBusy(true)
     setListening(false)
-    setStatus('Transcribiendo en el dispositivo…')
     try {
-      const transcript = await controller.stop()
+      const finalText = await controller.stop()
       if (!activeRef.current) return
-      if (!transcript) {
-        setStatus('No se detectó voz. Inténtalo de nuevo.')
+      const dictated = finalText || transcript
+      if (!dictated.trim()) {
+        setStatus('No se ha entendido el audio. Puedes intentarlo otra vez o escribir el texto.')
         setBusy(false)
         return
       }
-      const result = mode === 'reminder' ? (parseVoiceText(transcript) || { title: transcript }) : transcript
+      const text = appendText(baseRef.current, dictated)
+      const result = mode === 'reminder' ? (parseVoiceText(text) || { title: text }) : text
       onResult(result)
       onClose()
-    } catch (error) {
+    } catch {
       if (!activeRef.current) return
-      setStatus(error.message || 'No se pudo transcribir el audio')
+      setStatus('No se ha podido dictar. Puedes intentarlo otra vez o escribir el texto.')
       setBusy(false)
     }
   }
@@ -101,8 +129,18 @@ export default function VoiceModal({ open, onClose, onResult, mode = 'text' }) {
           {status}
         </p>
 
+        {transcript && (
+          <p style={{
+            color: 'var(--text-primary)', textAlign: 'center', fontSize: '0.9rem',
+            background: 'rgba(255,255,255,0.04)', borderRadius: 8, padding: 12,
+            maxHeight: 120, overflowY: 'auto', width: '100%'
+          }}>
+            {transcript}
+          </p>
+        )}
+
         <p style={{ fontSize: '0.75rem', color: 'var(--text-muted)', textAlign: 'center' }}>
-          El audio se procesa en tu dispositivo. La primera vez se descarga el modelo (~40 MB).
+          {privacyNote}
         </p>
 
         <div style={{ display: 'flex', gap: 8, width: '100%' }}>
@@ -113,7 +151,7 @@ export default function VoiceModal({ open, onClose, onResult, mode = 'text' }) {
             onClick={handleStop}
             disabled={!controllerRef.current || busy}
           >
-            {busy ? 'Procesando…' : 'Terminar y transcribir'}
+            {busy ? 'Terminando…' : 'Terminar'}
           </button>
         </div>
       </div>
