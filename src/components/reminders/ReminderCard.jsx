@@ -3,6 +3,7 @@ import Modal from '../shared/Modal'
 import ReminderDetail from './ReminderDetail'
 import { MessageIconGlyph } from '../shared/Icons'
 import { isValidMessageIcon } from '../../utils/messageIcons'
+import { formatDateTime, formatMessageTime } from '../../utils/dateUtils'
 
 export default function ReminderCard({ reminder, onEdit, onDelete, onRetract, onReply, onOpen, threadColor, threadBackground, isOwn, canDelete, isRead, ownMessageIcon }) {
   const [detailOpen, setDetailOpen] = useState(false)
@@ -11,7 +12,10 @@ export default function ReminderCard({ reminder, onEdit, onDelete, onRetract, on
   // Los mensajes antiguos no guardaban icono: los propios usan el del perfil
   // actual y los recibidos muestran el icono por defecto.
   const iconId = isValidMessageIcon(reminder.messageIcon || (isOwn ? ownMessageIcon : ''))
-  const hasFooter = Boolean(onReply) || (isOwn && Boolean(reminder.groupId))
+  // createdAt es el momento real del envío; updatedAt cambia al editar.
+  const timeSource = reminder.createdAt || reminder.updatedAt
+  const timeLabel = formatMessageTime(timeSource)
+  const hasFooter = Boolean(onReply) || (isOwn && Boolean(reminder.groupId)) || Boolean(timeLabel)
 
   return (
     <>
@@ -46,6 +50,9 @@ export default function ReminderCard({ reminder, onEdit, onDelete, onRetract, on
             {hasFooter && (
               <div className="reminder-footer">
                 <div className="reminder-status">
+                  {timeLabel && (
+                    <span className="reminder-time" title={formatDateTime(timeSource)}>{timeLabel}</span>
+                  )}
                   {isOwn && reminder.groupId && (
                     <span className={`badge ${isRead ? 'reminder-badge-read' : 'reminder-badge-sent'}`}>
                       {isRead ? 'Leído' : 'Enviado'}

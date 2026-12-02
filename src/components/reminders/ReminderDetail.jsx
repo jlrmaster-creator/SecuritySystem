@@ -2,6 +2,7 @@ import { useMemo, useState } from 'react'
 import { useReminders } from '../../context/RemindersContext'
 import { EditIcon, DeleteIcon, ShareIcon, MessageIconGlyph } from '../shared/Icons'
 import { isValidMessageIcon } from '../../utils/messageIcons'
+import { formatDateTime } from '../../utils/dateUtils'
 import Modal from '../shared/Modal'
 import toast from 'react-hot-toast'
 
@@ -16,6 +17,7 @@ export default function ReminderDetail({ reminder, onEdit, onDelete, onRetract, 
   )
   const handleDelete = () => setConfirmOpen(true)
   const iconId = isValidMessageIcon(reminder.messageIcon || (reminder.isShared ? '' : ownMessageIcon))
+  const messageTime = formatDateTime(reminder.createdAt || reminder.updatedAt)
 
   const handleDeleteConfirm = async () => {
     setConfirmOpen(false)
@@ -61,8 +63,11 @@ export default function ReminderDetail({ reminder, onEdit, onDelete, onRetract, 
         </div>
         <div style={{ flex: 1, minWidth: 0 }}>
           <h2 style={{ fontSize: '1.15rem', marginBottom: 4 }}>{reminder.title}</h2>
-          <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+          <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
             {reminder.isShared && <span className="badge badge-shared">Recibido</span>}
+            {messageTime && (
+              <span className="reminder-time">{messageTime}</span>
+            )}
           </div>
         </div>
       </div>

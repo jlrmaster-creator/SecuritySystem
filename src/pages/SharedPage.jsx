@@ -4,6 +4,7 @@ import { acceptSharedReminder, rejectSharedReminder } from '../services/reminder
 import Header from '../components/layout/Header'
 import { CheckIcon, XIcon, MessageIconGlyph } from '../components/shared/Icons'
 import { isValidMessageIcon } from '../utils/messageIcons'
+import { formatDateTime, formatMessageTime } from '../utils/dateUtils'
 import toast from 'react-hot-toast'
 
 export default function SharedPage() {
@@ -27,6 +28,7 @@ export default function SharedPage() {
   }
 
   const ReminderRow = ({ r, showActions }) => {
+    const timeSource = r.createdAt || r.updatedAt
     return (
       <div className="card reminder-card" style={{ paddingLeft: 12 }}>
         <div className="reminder-card-accent" style={{ background: 'var(--violet)' }} />
@@ -35,9 +37,16 @@ export default function SharedPage() {
             <MessageIconGlyph iconId={isValidMessageIcon(r.messageIcon)} size={15} />
           </span>
           <div className="reminder-card-content">
-            <div className="received-badge" style={{ marginBottom: 6 }}>
-              <svg width="10" height="10" viewBox="0 0 24 24" fill="currentColor"><path d="M12 2L2 7l10 5 10-5-10-5zM2 17l10 5 10-5M2 12l10 5 10-5"/></svg>
-              De {r.sharedFromName || 'un contacto'}
+            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8, marginBottom: 6 }}>
+              <div className="received-badge">
+                <svg width="10" height="10" viewBox="0 0 24 24" fill="currentColor"><path d="M12 2L2 7l10 5 10-5-10-5zM2 17l10 5 10-5M2 12l10 5 10-5"/></svg>
+                De {r.sharedFromName || 'un contacto'}
+              </div>
+              {timeSource && (
+                <span className="reminder-time" title={formatDateTime(timeSource)}>
+                  {formatMessageTime(timeSource)}
+                </span>
+              )}
             </div>
             <div className="reminder-title">{r.title}</div>
             {r.description && <div className="reminder-desc">{r.description}</div>}

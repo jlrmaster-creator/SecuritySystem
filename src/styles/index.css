@@ -410,6 +410,12 @@ button, .btn, .nav-item { touch-action: manipulation; }
   gap: 6px;
 }
 
+.reminder-time {
+  font-size: 0.7rem;
+  color: var(--text-muted);
+  white-space: nowrap;
+}
+
 .reminder-badge-read {
   background: rgba(6, 214, 160, 0.15);
   color: var(--teal-light);
