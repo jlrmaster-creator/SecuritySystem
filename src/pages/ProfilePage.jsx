@@ -6,7 +6,8 @@ import { subscribeToUserGroups } from '../services/groupsService'
 import { deleteOldMessages } from '../services/remindersService'
 import Header from '../components/layout/Header'
 import Modal from '../components/shared/Modal'
-import { LogoutIcon } from '../components/shared/Icons'
+import { LogoutIcon, MessageIconGlyph } from '../components/shared/Icons'
+import { MESSAGE_ICONS, DEFAULT_MESSAGE_ICON, isValidMessageIcon } from '../utils/messageIcons'
 import toast from 'react-hot-toast'
 
 export default function ProfilePage() {
@@ -17,6 +18,8 @@ export default function ProfilePage() {
   const [savingRetention, setSavingRetention] = useState(false)
   const [cleanupOpen, setCleanupOpen] = useState(false)
   const [cleaning, setCleaning] = useState(false)
+  const [messageIcon, setMessageIcon] = useState(DEFAULT_MESSAGE_ICON)
+  const [savingIcon, setSavingIcon] = useState(false)
 
   useEffect(() => {
     if (!user) return
@@ -27,6 +30,10 @@ export default function ProfilePage() {
   useEffect(() => {
     const saved = Number(profile?.retentionDays)
     setRetentionDays(Number.isFinite(saved) && saved >= 1 ? Math.floor(saved) : 7)
+  }, [profile])
+
+  useEffect(() => {
+    setMessageIcon(isValidMessageIcon(profile?.messageIcon))
   }, [profile])
 
   const days = Math.max(1, Math.floor(Number(retentionDays) || 7))
@@ -64,6 +71,23 @@ export default function ProfilePage() {
       toast.error(error.message || 'No se pudo guardar la retención')
     } finally {
       setSavingRetention(false)
+    }
+  }
+
+  const handleSelectIcon = async (iconId) => {
+    if (iconId === messageIcon || savingIcon) return
+    const previous = messageIcon
+    setMessageIcon(iconId)
+    setSavingIcon(true)
+    try {
+      await updateUserSettings(user.uid, { messageIcon: iconId })
+      await refreshProfile()
+      toast.success('Icono actualizado')
+    } catch (error) {
+      setMessageIcon(previous)
+      toast.error(error.message || 'No se pudo guardar el icono')
+    } finally {
+      setSavingIcon(false)
     }
   }
 
@@ -112,6 +136,37 @@ export default function ProfilePage() {
             <div style={{ textAlign: 'center' }}>
               <h2 style={{ marginBottom: 4 }}>{profile?.displayName || user?.displayName || 'Usuario'}</h2>
               <p style={{ color: 'var(--text-muted)', fontSize: '0.875rem' }}>{user?.email}</p>
+            </div>
+          </div>
+
+          {/* Icono que identifica al autor en los mensajes */}
+          <div className="card" style={{ padding: '16px' }}>
+            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12 }}>
+              <div>
+                <div className="section-title" style={{ marginBottom: 4 }}>Icono de tus mensajes</div>
+                <p style={{ color: 'var(--text-muted)', fontSize: '0.8rem', lineHeight: 1.5 }}>
+                  Elige el icono que aparecerá junto a los mensajes que escribas.
+                </p>
+              </div>
+              <span className="reminder-avatar is-own" aria-hidden="true">
+                <MessageIconGlyph iconId={messageIcon} size={17} />
+              </span>
+            </div>
+            <div className="message-icon-picker">
+              {MESSAGE_ICONS.map(icon => (
+                <button
+                  key={icon.id}
+                  type="button"
+                  className={`message-icon-option${messageIcon === icon.id ? ' selected' : ''}`}
+                  onClick={() => handleSelectIcon(icon.id)}
+                  disabled={savingIcon}
+                  aria-pressed={messageIcon === icon.id}
+                  title={icon.label}
+                >
+                  <MessageIconGlyph iconId={icon.id} size={20} />
+                  <span>{icon.label}</span>
+                </button>
+              ))}
             </div>
           </div>
 

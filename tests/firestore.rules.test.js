@@ -166,6 +166,22 @@ test('solo el propio usuario puede publicar su clave pública', async () => {
   await assertFails(updateDoc(doc(as(STRANGER), 'users', APPLICANT), { publicKey: 'evil-key' }))
 })
 
+test('cada usuario elige su icono de mensaje y los mensajes pueden llevarlo', async () => {
+  await assertSucceeds(updateDoc(doc(as(OWNER), 'users', OWNER), { messageIcon: 'bolt' }))
+  await assertFails(updateDoc(doc(as(MEMBER), 'users', OWNER), { messageIcon: 'evil' }))
+
+  await assertSucceeds(setDoc(doc(as(OWNER), 'reminders', 'icon-msg'), {
+    title: 'Hola',
+    description: 'Mensaje con icono',
+    ownerId: OWNER,
+    isShared: false,
+    groupId: 'group-1',
+    threadId: 'thread-icon',
+    status: 'own',
+    messageIcon: 'bolt'
+  }))
+})
+
 test('cada miembro solo lee su propia clave de grupo y solo un administrador la distribuye', async () => {
   await testEnv.withSecurityRulesDisabled(async (ctx) => {
     const db = ctx.firestore()

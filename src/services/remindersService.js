@@ -5,6 +5,7 @@ import {
 } from 'firebase/firestore'
 import { db } from './firebase'
 import { ensureGroupKey, getGroupKey, encryptMessage, decryptMessage } from './cryptoService'
+import { isValidMessageIcon } from '../utils/messageIcons'
 
 // ── PRIVACIDAD: retención de 7 días ─────────────────────
 // Todo mensaje nuevo lleva `expiresAt`. La política TTL de Firestore (que se
@@ -18,6 +19,7 @@ export const createReminder = async (userId, data) => {
   const ref = await addDoc(collection(db, 'reminders'), {
     title: data.title,
     description: data.description,
+    messageIcon: isValidMessageIcon(data.messageIcon),
     ownerId: userId,
     isShared: false,
     sharedFrom: null,
@@ -39,8 +41,10 @@ export const sendMessageToGroup = async (userId, data, group) => {
   }
   const { version, key } = await ensureGroupKey(userId, group.id, group.members || [])
   const encrypted = encryptMessage(data.title, data.description || '', key, version)
+  const messageIcon = isValidMessageIcon(data.messageIcon)
   batch.set(ownRef, {
     ...encrypted,
+    messageIcon,
     ownerId: userId,
     isShared: false,
     sharedFrom: null,
@@ -57,6 +61,7 @@ export const sendMessageToGroup = async (userId, data, group) => {
     const logRef = doc(collection(db, 'sharedReminders'))
     batch.set(reminderRef, {
       ...encrypted,
+      messageIcon,
       ownerId: memberId,
       isShared: true,
       sharedFrom: userId,
@@ -295,6 +300,7 @@ export const shareReminder = async (reminder, fromUserId, toUserId, groupId, toU
   const sharedRef = await addDoc(collection(db, 'reminders'), {
     title: reminder.title,
     description: reminder.description,
+    messageIcon: isValidMessageIcon(reminder.messageIcon),
     dateTime: reminder.dateTime || serverTimestamp(),
     importance: reminder.importance,
     color: reminder.color,

@@ -1,10 +1,11 @@
 import { useMemo, useState } from 'react'
 import { useReminders } from '../../context/RemindersContext'
-import { EditIcon, DeleteIcon, ShareIcon } from '../shared/Icons'
+import { EditIcon, DeleteIcon, ShareIcon, MessageIconGlyph } from '../shared/Icons'
+import { isValidMessageIcon } from '../../utils/messageIcons'
 import Modal from '../shared/Modal'
 import toast from 'react-hot-toast'
 
-export default function ReminderDetail({ reminder, onEdit, onDelete, onRetract, onReply, canEdit = false, canDelete = false, canRetract = false, onClose }) {
+export default function ReminderDetail({ reminder, onEdit, onDelete, onRetract, onReply, canEdit = false, canDelete = false, canRetract = false, onClose, ownMessageIcon }) {
   const { sentShares } = useReminders()
   const [confirmOpen, setConfirmOpen] = useState(false)
   const shares = useMemo(() =>
@@ -14,6 +15,7 @@ export default function ReminderDetail({ reminder, onEdit, onDelete, onRetract, 
     [sentShares, reminder.id, reminder.isShared]
   )
   const handleDelete = () => setConfirmOpen(true)
+  const iconId = isValidMessageIcon(reminder.messageIcon || (reminder.isShared ? '' : ownMessageIcon))
 
   const handleDeleteConfirm = async () => {
     setConfirmOpen(false)
@@ -51,11 +53,11 @@ export default function ReminderDetail({ reminder, onEdit, onDelete, onRetract, 
       <div style={{ display: 'flex', alignItems: 'flex-start', gap: 14 }}>
         <div style={{
           width: 52, height: 52, borderRadius: 14,
-          background: 'var(--violet)', flexShrink: 0,
-          display: 'flex', alignItems: 'center', justifyContent: 'center',
-          fontSize: '1.4rem'
+          background: reminder.isShared ? 'var(--teal)' : 'var(--violet)',
+          color: '#fff', flexShrink: 0,
+          display: 'flex', alignItems: 'center', justifyContent: 'center'
         }}>
-          💬
+          <MessageIconGlyph iconId={iconId} size={26} />
         </div>
         <div style={{ flex: 1, minWidth: 0 }}>
           <h2 style={{ fontSize: '1.15rem', marginBottom: 4 }}>{reminder.title}</h2>

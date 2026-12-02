@@ -10,6 +10,7 @@ import {
 } from 'firebase/auth'
 import { doc, setDoc, getDoc, updateDoc, serverTimestamp } from 'firebase/firestore'
 import { auth, db } from './firebase'
+import { DEFAULT_MESSAGE_ICON } from '../utils/messageIcons'
 
 const googleProvider = new GoogleAuthProvider()
 const MAX_LOGIN_ATTEMPTS = 5
@@ -87,6 +88,7 @@ export const createUserProfile = async (user, extra = {}) => {
     email: user.email,
     photoURL: user.photoURL || null,
     groups: [],
+    messageIcon: DEFAULT_MESSAGE_ICON,
     createdAt: serverTimestamp(),
     ...extra
   }, { merge: true })

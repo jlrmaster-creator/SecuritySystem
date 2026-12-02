@@ -96,7 +96,7 @@ service cloud.firestore {
           request.resource.data.uid == userId
         )
         && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
-          'displayName', 'photoURL', 'groups', 'email', 'uid', 'createdAt', 'retentionDays', 'publicKey'
+          'displayName', 'photoURL', 'groups', 'email', 'uid', 'createdAt', 'retentionDays', 'publicKey', 'messageIcon'
         ]);
       allow delete: if false;
     }

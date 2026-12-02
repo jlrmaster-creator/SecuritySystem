@@ -2,7 +2,8 @@ import { useMemo } from 'react'
 import { useReminders } from '../context/RemindersContext'
 import { acceptSharedReminder, rejectSharedReminder } from '../services/remindersService'
 import Header from '../components/layout/Header'
-import { CheckIcon, XIcon } from '../components/shared/Icons'
+import { CheckIcon, XIcon, MessageIconGlyph } from '../components/shared/Icons'
+import { isValidMessageIcon } from '../utils/messageIcons'
 import toast from 'react-hot-toast'
 
 export default function SharedPage() {
@@ -29,27 +30,28 @@ export default function SharedPage() {
     return (
       <div className="card reminder-card" style={{ paddingLeft: 20 }}>
         <div className="reminder-card-accent" style={{ background: 'var(--violet)' }} />
-        <div className="reminder-card-inner">
-          <div className="received-badge" style={{ marginBottom: 6 }}>
-            <svg width="10" height="10" viewBox="0 0 24 24" fill="currentColor"><path d="M12 2L2 7l10 5 10-5-10-5zM2 17l10 5 10-5M2 12l10 5 10-5"/></svg>
-            De {r.sharedFromName || 'un contacto'}
-          </div>
-          <div className="reminder-header">
-            <div style={{ flex: 1, minWidth: 0 }}>
-              <div className="reminder-title truncate">{r.title}</div>
-              {r.description && <div className="reminder-desc">{r.description}</div>}
+        <div className="reminder-card-inner reminder-card-body">
+          <span className="reminder-avatar is-other" aria-hidden="true">
+            <MessageIconGlyph iconId={isValidMessageIcon(r.messageIcon)} size={17} />
+          </span>
+          <div className="reminder-card-content">
+            <div className="received-badge" style={{ marginBottom: 6 }}>
+              <svg width="10" height="10" viewBox="0 0 24 24" fill="currentColor"><path d="M12 2L2 7l10 5 10-5-10-5zM2 17l10 5 10-5M2 12l10 5 10-5"/></svg>
+              De {r.sharedFromName || 'un contacto'}
             </div>
+            <div className="reminder-title">{r.title}</div>
+            {r.description && <div className="reminder-desc">{r.description}</div>}
+            {showActions && (
+              <div style={{ display: 'flex', gap: 8, marginTop: 10 }}>
+                <button className="btn btn-teal btn-sm" style={{ flex: 1 }} onClick={() => handleAccept(r)}>
+                  <CheckIcon /> Aceptar
+                </button>
+                <button className="btn btn-danger btn-sm" style={{ flex: 1 }} onClick={() => handleReject(r)}>
+                  <XIcon /> Rechazar
+                </button>
+              </div>
+            )}
           </div>
-          {showActions && (
-            <div style={{ display: 'flex', gap: 8, marginTop: 10 }}>
-              <button className="btn btn-teal btn-sm" style={{ flex: 1 }} onClick={() => handleAccept(r)}>
-                <CheckIcon /> Aceptar
-              </button>
-              <button className="btn btn-danger btn-sm" style={{ flex: 1 }} onClick={() => handleReject(r)}>
-                <XIcon /> Rechazar
-              </button>
-            </div>
-          )}
         </div>
       </div>
     )

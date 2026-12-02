@@ -334,6 +334,40 @@ button, .btn, .nav-item { touch-action: manipulation; }
   padding-left: 12px;
 }
 
+.reminder-card-body {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+}
+
+.reminder-card-content {
+  flex: 1;
+  min-width: 0;
+}
+
+.reminder-avatar {
+  width: 32px;
+  height: 32px;
+  flex: 0 0 32px;
+  border-radius: 50%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  margin-top: 1px;
+}
+
+.reminder-avatar.is-own {
+  background: rgba(124, 58, 237, 0.16);
+  border: 1px solid rgba(124, 58, 237, 0.4);
+  color: var(--violet-light);
+}
+
+.reminder-avatar.is-other {
+  background: rgba(6, 214, 160, 0.14);
+  border: 1px solid rgba(6, 214, 160, 0.4);
+  color: var(--teal-light);
+}
+
 .reminder-header {
   display: flex;
   align-items: flex-start;
@@ -376,11 +410,6 @@ button, .btn, .nav-item { touch-action: manipulation; }
   gap: 6px;
 }
 
-.reminder-badge-own {
-  background: rgba(255, 255, 255, 0.06);
-  color: var(--text-muted);
-}
-
 .reminder-badge-read {
   background: rgba(6, 214, 160, 0.15);
   color: var(--teal-light);
@@ -391,13 +420,47 @@ button, .btn, .nav-item { touch-action: manipulation; }
   color: var(--violet-light);
 }
 
-.reminder-badge-received {
-  background: rgba(247, 37, 133, 0.15);
-  color: var(--pink);
-}
-
 .reminder-reply {
   margin-left: auto;
+}
+
+.message-icon-picker {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+  margin-top: 14px;
+}
+
+.message-icon-option {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  padding: 10px 6px;
+  border-radius: var(--radius-md);
+  border: 1px solid var(--border-glass);
+  background: var(--bg-card);
+  color: var(--text-secondary);
+  font-size: 0.75rem;
+  cursor: pointer;
+  transition: border-color var(--transition-fast), background var(--transition-fast), color var(--transition-fast);
+}
+
+.message-icon-option:hover:not(:disabled) {
+  background: var(--bg-card-hover);
+  color: var(--text-primary);
+}
+
+.message-icon-option.selected {
+  border-color: var(--violet-light);
+  background: rgba(34, 211, 238, 0.14);
+  color: var(--violet-light);
+  box-shadow: 0 0 0 1px var(--violet-light);
+}
+
+.message-icon-option:disabled {
+  opacity: 0.6;
+  cursor: wait;
 }
 
 .reminder-meta {

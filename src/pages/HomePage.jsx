@@ -13,7 +13,7 @@ import { COLORS } from '../utils/colorUtils'
 import toast from 'react-hot-toast'
 
 export default function HomePage() {
-  const { user } = useAuth()
+  const { user, profile } = useAuth()
   const { reminders, sentShares, receivedShares } = useReminders()
   const [groups, setGroups] = useState([])
   const [formOpen, setFormOpen] = useState(false)
@@ -68,7 +68,8 @@ export default function HomePage() {
       await replyToMessage(user.uid, {
         title: `Re: ${replyTarget.title}`,
         description: replyText.trim(),
-        sharedFromName: user.displayName || 'Usuario'
+        sharedFromName: user.displayName || 'Usuario',
+        messageIcon: profile?.messageIcon
       }, replyTarget, group)
       setReplyText('')
       setSentThread(replyTarget.threadId || replyTarget.id)
@@ -86,10 +87,14 @@ export default function HomePage() {
     try {
       const group = groups.find(item => item.id === data.groupId)
       if (group) {
-        await sendMessageToGroup(user.uid, { ...data, sharedFromName: user.displayName || 'Usuario' }, group)
+        await sendMessageToGroup(user.uid, {
+          ...data,
+          sharedFromName: user.displayName || 'Usuario',
+          messageIcon: profile?.messageIcon
+        }, group)
         toast.success('Mensaje enviado al grupo')
       } else {
-        await createReminder(user.uid, data)
+        await createReminder(user.uid, { ...data, messageIcon: profile?.messageIcon })
         toast.success('Mensaje guardado')
       }
       closeForm()
@@ -203,6 +208,7 @@ export default function HomePage() {
           isOwn={isOwn}
           canDelete={Boolean(message.groupId) || isOwn}
           isRead={isMessageRead(message, threadMessages)}
+          ownMessageIcon={profile?.messageIcon}
         />
       </div>
     )

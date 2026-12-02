@@ -76,3 +76,22 @@ export const UserIcon = () => (
     <circle cx="12" cy="7" r="4"/>
   </svg>
 )
+
+// Icono de identidad elegible en el perfil; la lista está en messageIcons.js.
+export const MessageIconGlyph = ({ iconId, size = 18, color = 'currentColor' }) => {
+  const common = { width: size, height: size, viewBox: '0 0 24 24', fill: 'none', stroke: color, strokeWidth: 2, strokeLinecap: 'round', strokeLinejoin: 'round' }
+  switch (iconId) {
+    case 'bolt':
+      return <svg {...common}><path d="M13 2L3 14h9l-1 8 10-12h-9l1-8z" fill="currentColor" stroke="none" /></svg>
+    case 'star':
+      return <svg {...common}><polygon points="12 2 15 8.5 22 9.3 17 14 18.5 21 12 17.5 5.5 21 7 14 2 9.3 9 8.5 12 2" fill="currentColor" stroke="none" /></svg>
+    case 'heart':
+      return <svg {...common}><path d="M20.84 4.61a5.5 5.5 0 00-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 00-7.78 7.78L12 21.23l8.84-8.84a5.5 5.5 0 000-7.78z" fill="currentColor" stroke="none" /></svg>
+    case 'shield':
+      return <svg {...common}><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z" /></svg>
+    case 'moon':
+      return <svg {...common}><path d="M21 12.79A9 9 0 1111.21 3 7 7 0 0021 12.79z" fill="currentColor" stroke="none" /></svg>
+    default:
+      return <svg {...common}><circle cx="12" cy="12" r="5" fill="currentColor" stroke="none" /></svg>
+  }
+}
