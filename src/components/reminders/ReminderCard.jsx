@@ -18,7 +18,7 @@ export default function ReminderCard({ reminder, onEdit, onDelete, onRetract, on
       <div
         className="card clickable reminder-card anim-slide-up"
         onClick={() => { onOpen?.(); setDetailOpen(true) }}
-        style={{ paddingLeft: '20px', background: threadBackground || undefined }}
+        style={{ paddingLeft: '12px', background: threadBackground || undefined }}
       >
         {/* Accent bar */}
         <div className="reminder-card-accent" style={{ background: threadColor || 'var(--violet)' }} />
@@ -29,7 +29,7 @@ export default function ReminderCard({ reminder, onEdit, onDelete, onRetract, on
             title={isOwn ? 'Mensaje tuyo' : `Mensaje de ${reminder.sharedFromName || 'otra persona'}`}
             aria-label={isOwn ? 'Mensaje tuyo' : `Mensaje de ${reminder.sharedFromName || 'otra persona'}`}
           >
-            <MessageIconGlyph iconId={iconId} size={17} />
+            <MessageIconGlyph iconId={iconId} size={15} />
           </span>
 
           <div className="reminder-card-content">

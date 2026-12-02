@@ -331,13 +331,13 @@ button, .btn, .nav-item { touch-action: manipulation; }
 }
 
 .reminder-card-inner {
-  padding-left: 12px;
+  padding-left: 4px;
 }
 
 .reminder-card-body {
   display: flex;
   align-items: flex-start;
-  gap: 10px;
+  gap: 8px;
 }
 
 .reminder-card-content {
@@ -346,9 +346,9 @@ button, .btn, .nav-item { touch-action: manipulation; }
 }
 
 .reminder-avatar {
-  width: 32px;
-  height: 32px;
-  flex: 0 0 32px;
+  width: 28px;
+  height: 28px;
+  flex: 0 0 28px;
   border-radius: 50%;
   display: flex;
   align-items: center;

@@ -28,11 +28,11 @@ export default function SharedPage() {
 
   const ReminderRow = ({ r, showActions }) => {
     return (
-      <div className="card reminder-card" style={{ paddingLeft: 20 }}>
+      <div className="card reminder-card" style={{ paddingLeft: 12 }}>
         <div className="reminder-card-accent" style={{ background: 'var(--violet)' }} />
         <div className="reminder-card-inner reminder-card-body">
           <span className="reminder-avatar is-other" aria-hidden="true">
-            <MessageIconGlyph iconId={isValidMessageIcon(r.messageIcon)} size={17} />
+            <MessageIconGlyph iconId={isValidMessageIcon(r.messageIcon)} size={15} />
           </span>
           <div className="reminder-card-content">
             <div className="received-badge" style={{ marginBottom: 6 }}>
