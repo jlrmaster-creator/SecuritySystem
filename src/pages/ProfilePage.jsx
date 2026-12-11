@@ -12,7 +12,7 @@ import toast from 'react-hot-toast'
 
 export default function ProfilePage() {
   const { user, profile, refreshProfile } = useAuth()
-  const { reminders } = useReminders()
+  const { reminders, receivedShares } = useReminders()
   const [groups, setGroups] = useState([])
   const [retentionDays, setRetentionDays] = useState(7)
   const [savingRetention, setSavingRetention] = useState(false)
@@ -38,7 +38,11 @@ export default function ProfilePage() {
 
   const days = Math.max(1, Math.floor(Number(retentionDays) || 7))
   const ownCount = useMemo(() => reminders.filter(r => !r.isShared).length, [reminders])
-  const sharedCount = useMemo(() => reminders.filter(r => r.isShared && r.status === 'accepted').length, [reminders])
+  // Solo mensajes/respuestas recibidos que aún no se han leído.
+  const sharedCount = useMemo(
+    () => receivedShares.filter(share => share.status === 'accepted' && !share.readAt).length,
+    [receivedShares]
+  )
 
   // Mensajes de esta cuenta más antiguos que la retención configurada
   const expiredCount = useMemo(() => {
@@ -193,7 +197,7 @@ export default function ProfilePage() {
             {[
               { label: 'Email', value: user?.email },
               { label: 'Nombre', value: profile?.displayName || user?.displayName },
-              { label: 'Mensajes recibidos', value: sharedCount },
+              { label: 'Recibidos sin leer', value: sharedCount },
               { label: 'Grupos activos', value: groups.length },
             ].map(({ label, value }) => (
               <div key={label} className="card" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '14px 16px' }}>
