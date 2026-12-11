@@ -699,7 +699,8 @@ input[type="date"] {
   display: flex;
   align-items: flex-end;
   justify-content: center;
-  padding: 0;
+  padding: 16px 0 0;
+  overflow-y: auto;
 }
 
 .modal-sheet {
@@ -710,10 +711,12 @@ input[type="date"] {
   max-width: var(--max-width);
   max-height: 92dvh;
   overflow-y: auto;
+  overscroll-behavior: contain;
   padding: 24px 20px 40px;
   display: flex;
   flex-direction: column;
   gap: 20px;
+  margin-top: auto;
 }
 
 .modal-handle {

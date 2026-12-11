@@ -3,7 +3,6 @@ import { useReminders } from '../../context/RemindersContext'
 import { EditIcon, DeleteIcon, ShareIcon, MessageIconGlyph } from '../shared/Icons'
 import { isValidMessageIcon } from '../../utils/messageIcons'
 import { formatDateTime } from '../../utils/dateUtils'
-import Modal from '../shared/Modal'
 import toast from 'react-hot-toast'
 
 export default function ReminderDetail({ reminder, onEdit, onDelete, onRetract, onReply, canEdit = false, canDelete = false, canRetract = false, onClose, ownMessageIcon }) {
@@ -132,40 +131,39 @@ export default function ReminderDetail({ reminder, onEdit, onDelete, onRetract, 
             </button>
           )}
         </div>
-        {canDelete && (
+        {canDelete && !confirmOpen && (
           <button className="btn btn-danger btn-sm" style={{ flex: 1 }} onClick={handleDelete}>
             <DeleteIcon /> Eliminar
           </button>
         )}
       </div>
 
-      <Modal open={confirmOpen} onClose={() => setConfirmOpen(false)} title="Eliminar mensaje">
-        <p style={{ marginBottom: 20, color: 'var(--text-secondary)', fontSize: '0.9375rem' }}>
-          ¿Estás seguro de que quieres eliminar "<strong>{reminder.title}</strong>"?
-          {reminder.groupId && ' Solo se quitará de tu cuenta: el resto del grupo conservará su copia.'}
-        </p>
-        <div style={{ display: 'flex', gap: 8 }}>
-          <button className="btn btn-secondary" style={{ flex: 1 }} onClick={() => setConfirmOpen(false)}>
-            Cancelar
-          </button>
-          <button className="btn btn-danger" style={{ flex: 1 }} onClick={handleDeleteConfirm}>
-            Eliminar
-          </button>
-        </div>
-        {canRetract && onRetract && (
-          <div style={{ marginTop: 16, paddingTop: 14, borderTop: '1px solid var(--border-glass)' }}>
-            <div className="form-label" style={{ marginBottom: 6 }}>Como autor del mensaje</div>
-            <p style={{ marginBottom: 12, color: 'var(--text-secondary)', fontSize: '0.875rem', lineHeight: 1.6 }}>
-              También puedes retirarlo para todo el grupo: se eliminará tu mensaje
-              original y las copias del resto de miembros. Esta acción no se puede
-              deshacer.
-            </p>
-            <button className="btn btn-danger btn-sm" style={{ width: '100%' }} onClick={handleRetractConfirm}>
-              Retirar mensaje para todos
+      {confirmOpen && (
+        <div className="card" style={{ padding: 14, display: 'flex', flexDirection: 'column', gap: 12 }}>
+          <p style={{ color: 'var(--text-secondary)', fontSize: '0.9375rem', lineHeight: 1.5 }}>
+            ¿Eliminar "<strong>{reminder.title}</strong>"?
+            {reminder.groupId && ' Solo se quitará de tu cuenta: el resto del grupo conservará su copia.'}
+          </p>
+          <div style={{ display: 'flex', gap: 8 }}>
+            <button className="btn btn-secondary btn-sm" style={{ flex: 1 }} onClick={() => setConfirmOpen(false)}>
+              Cancelar
+            </button>
+            <button className="btn btn-danger btn-sm" style={{ flex: 1 }} onClick={handleDeleteConfirm}>
+              Eliminar solo para mí
             </button>
           </div>
-        )}
-      </Modal>
+          {canRetract && onRetract && (
+            <div style={{ paddingTop: 10, borderTop: '1px solid var(--border-glass)' }}>
+              <p style={{ marginBottom: 10, color: 'var(--text-secondary)', fontSize: '0.8125rem', lineHeight: 1.6 }}>
+                Como autor, también puedes retirarlo para todo el grupo.
+              </p>
+              <button className="btn btn-danger btn-sm" style={{ width: '100%' }} onClick={handleRetractConfirm}>
+                Retirar mensaje para todos
+              </button>
+            </div>
+          )}
+        </div>
+      )}
     </div>
   )
 }
