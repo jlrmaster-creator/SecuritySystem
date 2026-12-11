@@ -182,7 +182,7 @@ test('cada usuario elige su icono de mensaje y los mensajes pueden llevarlo', as
   }))
 })
 
-test('cada miembro solo lee su propia clave de grupo y solo un administrador la distribuye', async () => {
+test('cada miembro solo lee su propia clave de grupo y los miembros pueden distribuirla', async () => {
   await testEnv.withSecurityRulesDisabled(async (ctx) => {
     const db = ctx.firestore()
     await setDoc(doc(db, 'groupKeys/group-1/versions/1/members/' + MEMBER), {
@@ -203,17 +203,25 @@ test('cada miembro solo lee su propia clave de grupo y solo un administrador la 
   )))
   await assertFails(getDocs(collection(as(MEMBER), 'groupKeys/group-1/versions/1/members')))
 
-  await assertSucceeds(setDoc(doc(as(ADMIN), 'groupKeys/group-1/versions/2/members', MEMBER), {
-    uid: MEMBER, nonce: 'nonce-3', wrappedKey: 'rotated',
-    wrappedBy: ADMIN, wrappedByPublicKey: 'admin-pub'
+  // Un miembro del grupo puede distribuir la clave (necesario para enviar
+  // mensajes cuando no es administrador).
+  await assertSucceeds(setDoc(doc(as(MEMBER), 'groupKeys/group-1/versions/2/members', APPLICANT), {
+    uid: APPLICANT, nonce: 'nonce-3', wrappedKey: 'wrapped',
+    wrappedBy: MEMBER, wrappedByPublicKey: 'member-pub'
   }))
+  // No puede hacerse pasar por otro distribuidor ni escribir un uid que no
+  // coincide con el documento, ni alguien ajeno al grupo.
   await assertFails(setDoc(doc(as(MEMBER), 'groupKeys/group-1/versions/2/members', APPLICANT), {
     uid: APPLICANT, nonce: 'nonce-4', wrappedKey: 'evil',
-    wrappedBy: MEMBER, wrappedByPublicKey: 'member-pub'
+    wrappedBy: OWNER, wrappedByPublicKey: 'owner-pub'
   }))
   await assertFails(setDoc(doc(as(ADMIN), 'groupKeys/group-1/versions/2/members', MEMBER), {
     uid: APPLICANT, nonce: 'nonce-5', wrappedKey: 'mismatch',
     wrappedBy: ADMIN, wrappedByPublicKey: 'admin-pub'
+  }))
+  await assertFails(setDoc(doc(as(STRANGER), 'groupKeys/group-1/versions/2/members', APPLICANT), {
+    uid: APPLICANT, nonce: 'nonce-6', wrappedKey: 'evil',
+    wrappedBy: STRANGER, wrappedByPublicKey: 'stranger-pub'
   }))
 })
 

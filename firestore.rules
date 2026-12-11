@@ -137,14 +137,20 @@ service cloud.firestore {
     }
 
     // Wrapped group keys, one document per member and key version. Members can
-    // only read their own wrapped key; only group managers can distribute keys.
+    // only read their own wrapped key. Any group member may distribute the group
+    // key (they already know it after unwrapping their own copy): this is needed
+    // so non-admin members can send the first encrypted message and so missing
+    // members can receive a wrapped key. The writer must be a group member and
+    // must record themselves as the distributor.
     // `uid` is stored in the document so list queries can be filtered by it
     // (rules cannot use the `{memberId}` path variable for a collection query).
     match /groupKeys/{groupId}/versions/{version}/members/{memberId} {
       allow get: if isAuthenticated() && request.auth.uid == memberId;
       allow list: if isAuthenticated() && resource.data.uid == request.auth.uid;
-      allow create, update: if canManageGroup(groupId)
+      allow create, update: if isAuthenticated()
+        && isGroupMember(groupId)
         && request.resource.data.uid == memberId
+        && request.resource.data.wrappedBy == request.auth.uid
         && request.resource.data.nonce is string
         && request.resource.data.wrappedKey is string
         && request.resource.data.wrappedByPublicKey is string;

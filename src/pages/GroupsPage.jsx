@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react'
+import { useState, useEffect, useMemo } from 'react'
 import { useAuth } from '../context/AuthContext'
 import {
   subscribeToUserGroups, createGroup, requestToJoinGroup,
@@ -22,6 +22,7 @@ export default function GroupsPage() {
   const [groupMembers, setGroupMembers] = useState([])
   const [pendingMembers, setPendingMembers] = useState([])
   const [pendingRequests, setPendingRequests] = useState([])
+  const [pendingCounts, setPendingCounts] = useState({})
   const [shareModal, setShareModal] = useState(null) // { member, group }
   const [loading, setLoading] = useState(false)
   const [shareReminderId, setShareReminderId] = useState('')
@@ -33,6 +34,36 @@ export default function GroupsPage() {
     const unsub2 = subscribeToMyReminders(user.uid, setReminders)
     return () => { unsub1(); unsub2() }
   }, [user])
+
+  const managedGroupIds = useMemo(
+    () => groups
+      .filter(group => group.createdBy === user.uid || (group.admins || []).includes(user.uid))
+      .map(group => group.id)
+      .sort()
+      .join(','),
+    [groups, user]
+  )
+
+  // Muestra en la lista si algún grupo administrado tiene solicitudes pendientes,
+  // sin necesidad de entrar en el grupo.
+  useEffect(() => {
+    if (!user || !managedGroupIds) {
+      setPendingCounts({})
+      return
+    }
+    const ids = managedGroupIds.split(',').filter(Boolean)
+    const unsubs = ids.map(groupId =>
+      subscribeToGroupRequests(groupId, snapshot => {
+        setPendingCounts(prev => {
+          const next = { ...prev }
+          if (snapshot.size > 0) next[groupId] = snapshot.size
+          else delete next[groupId]
+          return next
+        })
+      })
+    )
+    return () => unsubs.forEach(unsub => unsub())
+  }, [user, managedGroupIds])
 
   useEffect(() => {
     if (!selectedGroup) return
@@ -208,9 +239,13 @@ export default function GroupsPage() {
                       {g.members?.length || 0} miembro{g.members?.length !== 1 ? 's' : ''}
                     </div>
                   </div>
-                  {g.createdBy === user.uid && pendingRequests.some(request => request.groupId === g.id) && (
-                    <span className="badge" style={{ background: 'var(--teal-glow)', color: 'var(--teal-light)' }}>
-                      {pendingRequests.filter(request => request.groupId === g.id).length}
+                  {(pendingCounts[g.id] || 0) > 0 && (
+                    <span
+                      className="badge"
+                      style={{ background: 'var(--teal-glow)', color: 'var(--teal-light)' }}
+                      title="Solicitudes pendientes de aprobar"
+                    >
+                      {pendingCounts[g.id]} pendiente{pendingCounts[g.id] !== 1 ? 's' : ''}
                     </span>
                   )}
                   <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="var(--text-muted)" strokeWidth="2"><polyline points="9 18 15 12 9 6"/></svg>
