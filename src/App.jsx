@@ -13,6 +13,7 @@ import ReloadPrompt from './components/shared/ReloadPrompt'
 import InstallPrompt from './components/shared/InstallPrompt'
 import OfflineBanner from './components/shared/OfflineBanner'
 import ErrorBoundary from './components/shared/ErrorBoundary'
+import ScrollToTop from './components/shared/ScrollToTop'
 
 // Spinner for auth loading
 const LoadingScreen = () => (
@@ -67,6 +68,7 @@ export default function App() {
       <RemindersProvider>
         <ErrorBoundary>
           <BrowserRouter basename={import.meta.env.BASE_URL}>
+            <ScrollToTop />
             <ReloadPrompt />
             <InstallPrompt />
             <OfflineBanner />
