@@ -702,6 +702,14 @@ input[type="date"] {
 }
 
 /* ── MODAL ── */
+/*
+ * El overlay es el único contenedor de scroll. La hoja no tiene altura máxima
+ * ni scroll propio: crece todo lo que necesite y se desplaza sobre el overlay.
+ * Con hojas cortas, `margin-top: auto` las mantiene pegadas abajo; con hojas
+ * largas empiezan arriba y se puede llegar hasta el final. Este patrón no
+ * depende de `dvh` ni del scroll interno con flex, que en algunos móviles se
+ * quedaba cortado sin desplazarse.
+ */
 .modal-overlay {
   position: fixed;
   inset: 0;
@@ -710,10 +718,14 @@ input[type="date"] {
   -webkit-backdrop-filter: blur(8px);
   z-index: 200;
   display: flex;
-  align-items: flex-end;
-  justify-content: center;
-  padding: 0;
-  overflow: hidden;
+  flex-direction: column;
+  align-items: center;
+  justify-content: flex-start;
+  padding: 16px 0 0;
+  overflow-y: auto;
+  overflow-x: hidden;
+  overscroll-behavior: contain;
+  -webkit-overflow-scrolling: touch;
 }
 
 .modal-sheet {
@@ -722,13 +734,9 @@ input[type="date"] {
   border-radius: var(--radius-xl) var(--radius-xl) 0 0;
   width: 100%;
   max-width: var(--max-width);
-  max-height: 92dvh;
-  overflow-y: auto;
-  overflow-x: hidden;
-  overscroll-behavior: contain;
-  -webkit-overflow-scrolling: touch;
-  touch-action: pan-y;
-  padding: 24px 20px 40px;
+  flex: 0 0 auto;
+  margin-top: auto;
+  padding: 24px 20px calc(40px + env(safe-area-inset-bottom, 0px));
   display: flex;
   flex-direction: column;
   gap: 20px;
