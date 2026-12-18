@@ -180,6 +180,19 @@ export default function HomePage() {
     }
   }
 
+  // Marca automáticamente como leídos los mensajes recibidos visibles para que
+  // el remitente vea el estado "Leído" sin depender de un clic manual.
+  useEffect(() => {
+    if (!user || messages.length === 0) return
+    const unreadReceived = messages.filter((message) => {
+      if (!message.isShared || !message.sharedReminderId) return false
+      const share = receivedShares.find((item) => item.id === message.sharedReminderId)
+      return share ? !share.readAt : false
+    })
+    if (unreadReceived.length === 0) return
+    markThreadAsRead(unreadReceived, true).catch(() => {})
+  }, [messages, receivedShares, user])
+
   const isMessageRead = (message, threadMessages = [message]) => {
     if (message.isShared) return false
     const threadId = message.threadId || message.id
@@ -194,6 +207,10 @@ export default function HomePage() {
 
   const renderMessage = (message, threadColor, threadBackground, threadMessages, depth = 0, onOpen) => {
     const isOwn = !message.isShared && message.ownerId === user.uid
+    const hasSentShare = sentShares.some((share) =>
+      share.originalReminderId === (message.originalId || message.id) ||
+      share.threadId === (message.threadId || message.id)
+    )
     return (
       <div key={message.id} style={depth > 0 ? { marginLeft: Math.min(depth * 18, 54), borderLeft: `2px solid ${threadColor}`, paddingLeft: 10 } : undefined}>
         <ReminderCard
@@ -208,6 +225,7 @@ export default function HomePage() {
           isOwn={isOwn}
           canDelete={Boolean(message.groupId) || isOwn}
           isRead={isMessageRead(message, threadMessages)}
+          showReadStatus={hasSentShare}
           ownMessageIcon={profile?.messageIcon}
         />
       </div>

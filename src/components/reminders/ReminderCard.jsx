@@ -5,7 +5,7 @@ import { MessageIconGlyph } from '../shared/Icons'
 import { isValidMessageIcon } from '../../utils/messageIcons'
 import { formatDateTime, formatMessageTime } from '../../utils/dateUtils'
 
-export default function ReminderCard({ reminder, onEdit, onDelete, onRetract, onReply, onOpen, threadColor, threadBackground, isOwn, canDelete, isRead, ownMessageIcon }) {
+export default function ReminderCard({ reminder, onEdit, onDelete, onRetract, onReply, onOpen, threadColor, threadBackground, isOwn, canDelete, isRead, showReadStatus = false, ownMessageIcon }) {
   const [detailOpen, setDetailOpen] = useState(false)
   // Retirar para todos es exclusivo del autor de un mensaje de grupo.
   const canRetract = isOwn && Boolean(reminder.groupId) && Boolean(onRetract)
@@ -53,7 +53,7 @@ export default function ReminderCard({ reminder, onEdit, onDelete, onRetract, on
                   {timeLabel && (
                     <span className="reminder-time" title={formatDateTime(timeSource)}>{timeLabel}</span>
                   )}
-                  {isOwn && reminder.groupId && (
+                  {isOwn && (reminder.groupId || showReadStatus) && (
                     <span className={`badge ${isRead ? 'reminder-badge-read' : 'reminder-badge-sent'}`}>
                       {isRead ? 'Leído' : 'Enviado'}
                     </span>
