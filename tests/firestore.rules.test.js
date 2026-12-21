@@ -281,3 +281,52 @@ test('un miembro expulsado deja de poder leer el grupo', async () => {
   await assertSucceeds(getDoc(doc(as(MEMBER), 'groups', 'group-1')))
   await assertFails(getDoc(doc(as(STRANGER), 'groups', 'group-1')))
 })
+
+test('el autor borra su copia o retira para todos y verifica que no existe', async () => {
+  await testEnv.withSecurityRulesDisabled(async (ctx) => {
+    const db = ctx.firestore()
+    await setDoc(doc(db, 'reminders', 'orig-1'), {
+      title: 'Hola',
+      description: 'Original',
+      ownerId: OWNER,
+      isShared: false,
+      sharedFrom: null,
+      groupId: 'group-1',
+      threadId: 'orig-1',
+      status: 'own'
+    })
+    await setDoc(doc(db, 'reminders', 'copy-1'), {
+      title: 'Hola',
+      description: 'Copia',
+      ownerId: MEMBER,
+      isShared: true,
+      sharedFrom: OWNER,
+      groupId: 'group-1',
+      threadId: 'orig-1',
+      originalId: 'orig-1',
+      sharedReminderId: 'log-1',
+      status: 'accepted'
+    })
+    await setDoc(doc(db, 'sharedReminders', 'log-1'), {
+      reminderId: 'copy-1',
+      originalReminderId: 'orig-1',
+      threadId: 'orig-1',
+      fromUserId: OWNER,
+      toUserId: MEMBER,
+      groupId: 'group-1',
+      status: 'accepted'
+    })
+  })
+
+  // Un miembro no puede borrar el original ni una copia ajena
+  await assertFails(deleteDoc(doc(as(MEMBER), 'reminders', 'orig-1')))
+
+  // El autor puede retirar original, copia y registro de envío
+  await assertSucceeds(deleteDoc(doc(as(OWNER), 'reminders', 'orig-1')))
+  await assertSucceeds(deleteDoc(doc(as(OWNER), 'reminders', 'copy-1')))
+  await assertSucceeds(deleteDoc(doc(as(OWNER), 'sharedReminders', 'log-1')))
+
+  // Verificar tras el borrado devuelve exists() === false sin error de permisos
+  const deletedSnap = await assertSucceeds(getDoc(doc(as(OWNER), 'reminders', 'orig-1')))
+  assert.equal(deletedSnap.exists(), false)
+})

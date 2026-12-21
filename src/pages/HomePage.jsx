@@ -20,7 +20,7 @@ const withTimeout = (promise, ms = 20000) =>
 
 export default function HomePage() {
   const { user, profile } = useAuth()
-  const { reminders, sentShares, receivedShares } = useReminders()
+  const { reminders, sentShares, receivedShares, removeReminders } = useReminders()
   const [groups, setGroups] = useState([])
   const [formOpen, setFormOpen] = useState(false)
   const [editTarget, setEditTarget] = useState(null)
@@ -127,8 +127,18 @@ export default function HomePage() {
   const handleDelete = async (message) => {
     try {
       // Solo se borra la copia propia: en un grupo el mensaje original y las
-      // copias del resto de miembros se conservan.
-      await deleteReminder(message.id)
+      // copias del resto de miembros se conservan. Si es una copia recibida,
+      // también se limpia su registro de recepción.
+      const logIds = message.isShared
+        ? [...new Set([
+            message.sharedReminderId,
+            ...receivedShares
+              .filter(share => share.reminderId === message.id)
+              .map(share => share.id)
+          ].filter(Boolean))]
+        : []
+      await withTimeout(deleteReminder(message.id, logIds))
+      removeReminders([message.id])
       toast.success('Mensaje eliminado de tu cuenta')
     } catch (error) {
       toast.error(error.message || 'No se pudo eliminar el mensaje')
@@ -139,7 +149,12 @@ export default function HomePage() {
   // todas las copias del resto de miembros.
   const handleRetract = async (message) => {
     try {
-      await retractMessageForEveryone(user.uid, message)
+      const originalId = message.originalId || message.id
+      const extraLogIds = sentShares
+        .filter(share => share.originalReminderId === originalId || share.reminderId === message.id)
+        .map(share => share.id)
+      const { deletedIds } = await withTimeout(retractMessageForEveryone(user.uid, message, extraLogIds))
+      removeReminders(deletedIds)
       toast.success('Mensaje retirado para todo el grupo')
     } catch (error) {
       toast.error(error.message || 'No se pudo retirar el mensaje')

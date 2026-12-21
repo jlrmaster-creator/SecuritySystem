@@ -126,7 +126,10 @@ export const subscribeToMyReminders = (userId, callback) => {
     collection(db, 'reminders'),
     where('ownerId', '==', userId)
   )
-  return onSnapshot(q, async (snap) => {
+  let active = true
+  let latestVersion = 0
+  const unsubscribe = onSnapshot(q, async (snap) => {
+    const version = ++latestVersion
     const docs = snap.docs.map(d => ({ ...d.data(), id: d.id }))
     // El contenido se descifra aquí, antes de llegar a la interfaz, para que
     // tarjetas, detalle y edición vean siempre texto plano. Los mensajes
@@ -144,8 +147,15 @@ export const subscribeToMyReminders = (userId, callback) => {
         }
       }
     }))
+    // Ignora snapshots antiguos que terminaron de descifrar después de uno más reciente
+    // o después de cerrar la suscripción, para no resucitar mensajes ya borrados.
+    if (!active || version !== latestVersion) return
     callback(reminders)
   }, console.error)
+  return () => {
+    active = false
+    unsubscribe()
+  }
 }
 
 // Escuchar los mensajes que el usuario ha compartido con otros (para ver el estado)
@@ -208,17 +218,17 @@ export const updateReminder = async (reminderId, data, reminder, userId) => {
 }
 
 // ── DELETE ───────────────────────────────────────────────
-export const deleteReminder = async (reminderId) => {
-  await deleteDoc(doc(db, 'reminders', reminderId))
+export const deleteReminder = async (reminderId, logIds = []) => {
+  return deleteSelectedMessages([reminderId], logIds)
 }
 
 // ── RETRACT (retirar el mensaje para todos) ─────────────
-// Solo el autor puede hacerlo. Borra en una sola tanda el mensaje original,
-// las copias que se crearon para cada miembro del grupo y los registros
-// asociados de sharedReminders. Las reglas lo permiten porque el original es
-// del autor (ownerId == uid) y cada copia lleva sharedFrom == uid; cualquier
-// otro miembro sigue sin poder borrar lo que no escribió.
-export const retractMessageForEveryone = async (userId, message) => {
+// Solo el autor puede hacerlo. Borra el mensaje original, las copias que se
+// crearon para cada miembro del grupo y los registros asociados de
+// sharedReminders. Usa borrado individual + verificación (igual que la limpieza
+// desde el perfil) para que un fallo en un registro o copia no haga fallar en
+// silencio el borrado ni deje mensajes fantasma.
+export const retractMessageForEveryone = async (userId, message, extraLogIds = []) => {
   if (!message.groupId) throw new Error('Esta acción solo existe en mensajes de grupo')
   if (message.ownerId !== userId) throw new Error('Solo el autor puede retirar el mensaje')
 
@@ -229,15 +239,31 @@ export const retractMessageForEveryone = async (userId, message) => {
     where('originalId', '==', originalId)
   ))
 
-  const batch = writeBatch(db)
-  batch.delete(doc(db, 'reminders', originalId))
-  copies.docs.forEach(copy => {
-    batch.delete(copy.ref)
-    const logId = copy.data().sharedReminderId
-    if (logId) batch.delete(doc(db, 'sharedReminders', logId))
-  })
-  await batch.commit()
-  return copies.size
+  const messageIds = [...new Set([
+    originalId,
+    message.id,
+    ...copies.docs.map(copy => copy.id)
+  ].filter(Boolean))]
+
+  const logIds = new Set([
+    message.sharedReminderId,
+    ...extraLogIds,
+    ...copies.docs.map(copy => copy.data().sharedReminderId)
+  ].filter(Boolean))
+
+  try {
+    const logs = await getDocs(query(
+      collection(db, 'sharedReminders'),
+      where('groupId', '==', message.groupId),
+      where('originalReminderId', '==', originalId)
+    ))
+    logs.docs.forEach(log => logIds.add(log.id))
+  } catch (error) {
+    console.warn('No se pudieron consultar los registros de envío del mensaje', error)
+  }
+
+  const { deletedMessages, deletedLogs } = await deleteSelectedMessages(messageIds, [...logIds])
+  return { deletedCopies: copies.size, deletedIds: messageIds, deletedMessages, deletedLogs }
 }
 
 // ── CLEANUP (borrado manual desde el perfil) ────────────
@@ -265,11 +291,20 @@ export const deleteSelectedMessages = async (messageIds = [], logIds = []) => {
 
   // Verificación real: si después de borrar el documento sigue ahí, no hay
   // éxito que valga. Evita el clásico "dice que se eliminaron pero siguen".
+  // Si getDoc devuelve permiso denegado porque las reglas desplegadas aún no
+  // permiten `get` sobre documentos inexistentes (`resource == null`), no se
+  // oculta el borrado ya confirmado por `deleteDoc`.
   if (ids.length) {
-    const stillThere = await Promise.all(ids.map(id => getDoc(doc(db, 'reminders', id))))
-    const remaining = stillThere.filter(snap => snap.exists()).length
+    const stillThere = await Promise.allSettled(ids.map(id => getDoc(doc(db, 'reminders', id))))
+    const remaining = stillThere.filter(
+      result => result.status === 'fulfilled' && result.value.exists()
+    ).length
     if (remaining) {
       throw new Error(`Los mensajes siguen en Firestore (${remaining}). Revisa las reglas de seguridad.`)
+    }
+    const verifyErrors = stillThere.filter(result => result.status === 'rejected')
+    if (verifyErrors.length) {
+      console.warn('No se pudo verificar la ausencia del documento tras el borrado', verifyErrors[0].reason)
     }
   }
 
