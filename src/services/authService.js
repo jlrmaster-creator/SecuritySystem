@@ -78,7 +78,18 @@ export const loginWithGoogle = async () => {
   return cred.user
 }
 
-export const logoutUser = () => signOut(auth)
+export const logoutUser = async () => {
+  // La caché offline de mensajes es por usuario: al cerrar sesión se elimina
+  // para que un mensaje ya borrado no reaparezca al volver a entrar.
+  try {
+    Object.keys(localStorage)
+      .filter(key => key.startsWith('securitysystem-cached-messages-'))
+      .forEach(key => localStorage.removeItem(key))
+  } catch (error) {
+    console.warn('No se pudo limpiar la caché local de mensajes', error)
+  }
+  await signOut(auth)
+}
 
 export const createUserProfile = async (user, extra = {}) => {
   const userRef = doc(db, 'users', user.uid)

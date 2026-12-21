@@ -14,6 +14,26 @@ import { isValidMessageIcon } from '../utils/messageIcons'
 const RETENTION_MS = 7 * 24 * 60 * 60 * 1000
 const retentionExpiry = () => Timestamp.fromMillis(Date.now() + RETENTION_MS)
 
+// Convierte cualquier formato de fecha que pueda haber en un mensaje (Timestamp
+// de Firestore, objeto serializado en la caché, Date, número o cadena) a milisegundos.
+export const toFirestoreMillis = (value) => {
+  if (!value) return 0
+  if (typeof value?.toMillis === 'function') return value.toMillis()
+  if (typeof value === 'object' && Number.isFinite(value.seconds)) {
+    return value.seconds * 1000 + Math.floor((value.nanoseconds || 0) / 1000000)
+  }
+  const parsed = new Date(value).getTime()
+  return Number.isFinite(parsed) ? parsed : 0
+}
+
+// Los mensajes antiguos pueden no tener `createdAt`: antes se guardaba la fecha
+// en `dateTime` y, tras editar, en `updatedAt`. Usar solo `createdAt` hacía que
+// la limpieza dijera "eliminados" mientras esos mensajes seguían ahí.
+export const messageAgeMillis = (data = {}) =>
+  toFirestoreMillis(data.createdAt) ||
+  toFirestoreMillis(data.updatedAt) ||
+  toFirestoreMillis(data.dateTime)
+
 // ── CREATE ──────────────────────────────────────────────
 export const createReminder = async (userId, data) => {
   const ref = await addDoc(collection(db, 'reminders'), {
@@ -107,7 +127,7 @@ export const subscribeToMyReminders = (userId, callback) => {
     where('ownerId', '==', userId)
   )
   return onSnapshot(q, async (snap) => {
-    const docs = snap.docs.map(d => ({ id: d.id, ...d.data() }))
+    const docs = snap.docs.map(d => ({ ...d.data(), id: d.id }))
     // El contenido se descifra aquí, antes de llegar a la interfaz, para que
     // tarjetas, detalle y edición vean siempre texto plano. Los mensajes
     // antiguos sin `cryptoMeta` siguen siendo legibles tal cual.
@@ -135,7 +155,7 @@ export const subscribeToMySentShares = (userId, callback) => {
     where('fromUserId', '==', userId)
   )
   return onSnapshot(q, snap => {
-    const data = snap.docs.map(d => ({ id: d.id, ...d.data() }))
+    const data = snap.docs.map(d => ({ ...d.data(), id: d.id }))
     callback(data)
   }, console.error)
 }
@@ -146,7 +166,7 @@ export const subscribeToMyReceivedShares = (userId, callback) => {
     where('toUserId', '==', userId)
   )
   return onSnapshot(q, snap => {
-    callback(snap.docs.map(d => ({ id: d.id, ...d.data() })))
+    callback(snap.docs.map(d => ({ ...d.data(), id: d.id })))
   }, console.error)
 }
 
@@ -169,7 +189,7 @@ export const subscribeToPendingShared = (userId, callback) => {
     orderBy('createdAt', 'desc')
   )
   return onSnapshot(q, (snap) => {
-    const items = snap.docs.map(d => ({ id: d.id, ...d.data() }))
+    const items = snap.docs.map(d => ({ ...d.data(), id: d.id }))
     callback(items)
   }, console.error)
 }
@@ -225,62 +245,49 @@ export const retractMessageForEveryone = async (userId, message) => {
 // la aplica cada usuario: borra sus propios documentos (mensajes escritos y
 // copias recibidas) con más de N días. Los mensajes que otros escribieron se
 // limpian cuando cada persona ejecuta su propia limpieza.
-// Firestore limita cada lote a 500 operaciones.
-const deleteRefsInBatches = async (refs) => {
-  let deleted = 0
-  let batch = writeBatch(db)
-  let pending = 0
-  for (const ref of refs) {
-    batch.delete(ref)
-    pending += 1
-    if (pending === 500) {
-      await batch.commit()
-      deleted += pending
-      batch = writeBatch(db)
-      pending = 0
-    }
-  }
-  if (pending > 0) {
-    await batch.commit()
-    deleted += pending
-  }
-  return deleted
-}
-
 // Borra exactamente los mensajes seleccionados en la pantalla (y sus registros
 // de envío). Usar los ids visibles evita que un mensaje quede tras limpiar
 // porque la consulta por ownerId no devolvió el mismo conjunto que la lista.
 export const deleteSelectedMessages = async (messageIds = [], logIds = []) => {
   const uniqueIds = (ids) => [...new Set(ids.filter(Boolean))]
-  const messageRefs = uniqueIds(messageIds).map(id => doc(db, 'reminders', id))
-  const logRefs = uniqueIds(logIds).map(id => doc(db, 'sharedReminders', id))
+  const ids = uniqueIds(messageIds)
+  const logIdsToDelete = uniqueIds(logIds)
 
-  const deletedMessages = await deleteRefsInBatches(messageRefs)
-
-  let deletedLogs = 0
-  try {
-    deletedLogs = await deleteRefsInBatches(logRefs)
-  } catch (error) {
-    // Los registros son metadatos: si las reglas aún no permiten borrarlos,
-    // los mensajes ya se eliminaron y no queremos mostrar un falso error.
-    console.warn('No se pudieron limpiar los registros de envío', error)
+  // Borrado individual: con writeBatch, un único documento rechazado por las
+  // reglas hacía fallar TODO el lote y podía anunciarse como eliminado. Aquí
+  // cada resultado se comprueba por separado.
+  const results = await Promise.allSettled(ids.map(id => deleteDoc(doc(db, 'reminders', id))))
+  const failed = results.filter(result => result.status === 'rejected')
+  if (failed.length) {
+    const reason = failed[0].reason?.message || 'permiso denegado'
+    throw new Error(`No se pudieron eliminar ${failed.length} mensajes (${reason}). Revisa las reglas de Firestore.`)
   }
-  return { deletedMessages, deletedLogs }
+
+  // Verificación real: si después de borrar el documento sigue ahí, no hay
+  // éxito que valga. Evita el clásico "dice que se eliminaron pero siguen".
+  if (ids.length) {
+    const stillThere = await Promise.all(ids.map(id => getDoc(doc(db, 'reminders', id))))
+    const remaining = stillThere.filter(snap => snap.exists()).length
+    if (remaining) {
+      throw new Error(`Los mensajes siguen en Firestore (${remaining}). Revisa las reglas de seguridad.`)
+    }
+  }
+
+  // Los registros de envío son metadatos: se limpian después y de forma
+  // tolerante a fallos para que un problema con ellos no borre el éxito real.
+  const logResults = await Promise.allSettled(
+    logIdsToDelete.map(id => deleteDoc(doc(db, 'sharedReminders', id)))
+  )
+  const deletedLogs = logResults.filter(result => result.status === 'fulfilled').length
+
+  return { deletedMessages: ids.length, deletedLogs }
 }
 
 export const deleteOldMessages = async (userId, days) => {
   const retentionDays = Math.max(1, Math.floor(Number(days) || 7))
   const cutoff = Date.now() - retentionDays * 24 * 60 * 60 * 1000
-
-  const toMillis = (value) => {
-    if (!value) return 0
-    if (typeof value.toMillis === 'function') return value.toMillis()
-    if (Number.isFinite(value.seconds)) return value.seconds * 1000 + Math.floor((value.nanoseconds || 0) / 1000000)
-    const parsed = new Date(value).getTime()
-    return Number.isFinite(parsed) ? parsed : 0
-  }
-  const isExpired = (value) => {
-    const millis = toMillis(value)
+  const isExpired = (data) => {
+    const millis = messageAgeMillis(data)
     return millis > 0 && millis < cutoff
   }
 
@@ -288,31 +295,24 @@ export const deleteOldMessages = async (userId, days) => {
     collection(db, 'reminders'),
     where('ownerId', '==', userId)
   ))
-  const messageRefs = messages.docs
-    .filter(snap => isExpired(snap.data().createdAt))
-    .map(snap => snap.ref)
-  const deletedMessages = await deleteRefsInBatches(messageRefs)
+  const ids = messages.docs.filter(snap => isExpired(snap.data())).map(snap => snap.id)
 
-  // Los registros de envío (sharedReminders) son metadatos de esos mensajes:
-  // se limpian después y de forma tolerante a fallos, porque mientras no se
-  // publiquen las reglas nuevas el borrado puede ser rechazado.
-  let deletedLogs = 0
+  let logIds = []
   try {
     const [sent, received] = await Promise.all([
       getDocs(query(collection(db, 'sharedReminders'), where('fromUserId', '==', userId))),
       getDocs(query(collection(db, 'sharedReminders'), where('toUserId', '==', userId)))
     ])
-    const logRefs = [...new Map(
+    logIds = [...new Set(
       [...sent.docs, ...received.docs]
-        .filter(snap => isExpired(snap.data().createdAt))
-        .map(snap => [snap.id, snap.ref])
-    ).values()]
-    deletedLogs = await deleteRefsInBatches(logRefs)
+        .filter(snap => isExpired(snap.data()))
+        .map(snap => snap.id)
+    )]
   } catch (error) {
-    console.warn('No se pudieron limpiar los registros de envío', error)
+    console.warn('No se pudieron consultar los registros de envío', error)
   }
 
-  return { deletedMessages, deletedLogs }
+  return deleteSelectedMessages(ids, logIds)
 }
 
 // ── SHARE ────────────────────────────────────────────────

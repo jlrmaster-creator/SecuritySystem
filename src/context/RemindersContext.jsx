@@ -1,4 +1,4 @@
-import { createContext, useContext, useEffect, useState } from 'react'
+import { createContext, useContext, useEffect, useRef, useState } from 'react'
 import { useAuth } from './AuthContext'
 import {
   subscribeToMyReminders,
@@ -14,6 +14,23 @@ export const RemindersProvider = ({ children }) => {
   const [sentShares, setSentShares] = useState([])
   const [receivedShares, setReceivedShares] = useState([])
   const cacheKey = user ? `securitysystem-cached-messages-${user.uid}` : null
+  const lastUid = useRef(null)
+
+  // Si la sesión se cierra (botón, inactividad o expiración), vacía también
+  // la memoria y la caché del último usuario para no mostrar mensajes ya borrados.
+  useEffect(() => {
+    if (user) {
+      lastUid.current = user.uid
+      return
+    }
+    if (lastUid.current) {
+      try { localStorage.removeItem(`securitysystem-cached-messages-${lastUid.current}`) } catch {}
+      lastUid.current = null
+    }
+    setReminders([])
+    setSentShares([])
+    setReceivedShares([])
+  }, [user])
 
   useEffect(() => {
     if (!user) return

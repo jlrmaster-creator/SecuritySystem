@@ -3,7 +3,7 @@ import { useReminders } from '../context/RemindersContext'
 import { logoutUser, updateUserSettings } from '../services/authService'
 import { useState, useEffect, useMemo } from 'react'
 import { subscribeToUserGroups } from '../services/groupsService'
-import { deleteSelectedMessages } from '../services/remindersService'
+import { deleteSelectedMessages, messageAgeMillis } from '../services/remindersService'
 import Header from '../components/layout/Header'
 import Modal from '../components/shared/Modal'
 import { LogoutIcon, MessageIconGlyph } from '../components/shared/Icons'
@@ -45,17 +45,11 @@ export default function ProfilePage() {
   )
 
   // Mensajes de esta cuenta más antiguos que la retención configurada.
+  // Incluye los mensajes antiguos que solo tenían `dateTime`.
   const expiredMessages = useMemo(() => {
-    const toMillis = (value) => {
-      if (!value) return 0
-      if (typeof value.toMillis === 'function') return value.toMillis()
-      if (Number.isFinite(value.seconds)) return value.seconds * 1000 + Math.floor((value.nanoseconds || 0) / 1000000)
-      const parsed = new Date(value).getTime()
-      return Number.isFinite(parsed) ? parsed : 0
-    }
     const cutoff = Date.now() - days * 24 * 60 * 60 * 1000
     return reminders.filter(message => {
-      const millis = toMillis(message.createdAt)
+      const millis = messageAgeMillis(message)
       return millis > 0 && millis < cutoff
     })
   }, [reminders, days])
@@ -119,7 +113,7 @@ export default function ProfilePage() {
         toast('No hay mensajes antiguos que eliminar')
       } else {
         const logsPart = deletedLogs > 0 ? ` y ${deletedLogs} registros de envío` : ''
-        toast.success(`Se eliminaron ${deletedMessages} mensajes${logsPart}`)
+        toast.success(`Se eliminaron ${deletedMessages} mensajes${logsPart} y se ha comprobado que ya no están`)
       }
     } catch (error) {
       toast.error(error.message || 'No se pudieron eliminar los mensajes')
