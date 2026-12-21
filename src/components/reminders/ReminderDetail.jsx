@@ -20,12 +20,14 @@ export default function ReminderDetail({ reminder, onEdit, onDelete, onRetract, 
 
   const handleDeleteConfirm = async () => {
     setConfirmOpen(false)
-    onDelete()
+    onClose?.()
+    await onDelete?.(reminder)
   }
 
-  const handleRetractConfirm = () => {
+  const handleRetractConfirm = async () => {
     setConfirmOpen(false)
-    onRetract?.()
+    onClose?.()
+    await onRetract?.(reminder)
   }
 
   return (
@@ -121,7 +123,7 @@ export default function ReminderDetail({ reminder, onEdit, onDelete, onRetract, 
       <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
         <div style={{ display: 'flex', gap: 8 }}>
           {canEdit && (
-            <button className="btn btn-secondary btn-sm" style={{ flex: 1 }} onClick={onEdit}>
+            <button className="btn btn-secondary btn-sm" style={{ flex: 1 }} onClick={() => { onClose?.(); onEdit?.(reminder) }}>
               <EditIcon /> Editar
             </button>
           )}

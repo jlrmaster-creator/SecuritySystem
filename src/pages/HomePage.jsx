@@ -12,6 +12,12 @@ import { PlusIcon } from '../components/shared/Icons'
 import { COLORS } from '../utils/colorUtils'
 import toast from 'react-hot-toast'
 
+const withTimeout = (promise, ms = 20000) =>
+  Promise.race([
+    promise,
+    new Promise((_, reject) => window.setTimeout(() => reject(new Error('Tiempo de espera agotado. Revisa tu conexión e inténtalo de nuevo.')), ms))
+  ])
+
 export default function HomePage() {
   const { user, profile } = useAuth()
   const { reminders, sentShares, receivedShares } = useReminders()
@@ -65,12 +71,12 @@ export default function HomePage() {
     }
     setSendingReply(true)
     try {
-      await replyToMessage(user.uid, {
+      await withTimeout(replyToMessage(user.uid, {
         title: `Re: ${replyTarget.title}`,
         description: replyText.trim(),
         sharedFromName: user.displayName || 'Usuario',
         messageIcon: profile?.messageIcon
-      }, replyTarget, group)
+      }, replyTarget, group))
       setReplyText('')
       setSentThread(replyTarget.threadId || replyTarget.id)
       toast.success('Respuesta enviada')
@@ -87,14 +93,14 @@ export default function HomePage() {
     try {
       const group = groups.find(item => item.id === data.groupId)
       if (group) {
-        await sendMessageToGroup(user.uid, {
+        await withTimeout(sendMessageToGroup(user.uid, {
           ...data,
           sharedFromName: user.displayName || 'Usuario',
           messageIcon: profile?.messageIcon
-        }, group)
+        }, group))
         toast.success('Mensaje enviado al grupo')
       } else {
-        await createReminder(user.uid, { ...data, messageIcon: profile?.messageIcon })
+        await withTimeout(createReminder(user.uid, { ...data, messageIcon: profile?.messageIcon }))
         toast.success('Mensaje guardado')
       }
       closeForm()
