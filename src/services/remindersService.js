@@ -1,7 +1,7 @@
 import {
   collection, doc, addDoc, updateDoc, deleteDoc, writeBatch,
   query, where, orderBy, onSnapshot, serverTimestamp,
-  getDoc, getDocs, deleteField, Timestamp
+  getDoc, getDocFromServer, getDocs, deleteField, Timestamp
 } from 'firebase/firestore'
 import { db } from './firebase'
 import { ensureGroupKey, getGroupKey, encryptMessage, decryptMessage } from './cryptoService'
@@ -219,6 +219,7 @@ export const updateReminder = async (reminderId, data, reminder, userId) => {
 
 // ── DELETE ───────────────────────────────────────────────
 export const deleteReminder = async (reminderId, logIds = []) => {
+  if (!reminderId) throw new Error('No se encontró el identificador del mensaje')
   return deleteSelectedMessages([reminderId], logIds)
 }
 
@@ -233,6 +234,7 @@ export const retractMessageForEveryone = async (userId, message, extraLogIds = [
   if (message.ownerId !== userId) throw new Error('Solo el autor puede retirar el mensaje')
 
   const originalId = message.originalId || message.id
+  if (!originalId) throw new Error('No se encontró el identificador del mensaje')
   const copies = await getDocs(query(
     collection(db, 'reminders'),
     where('groupId', '==', message.groupId),
@@ -262,8 +264,8 @@ export const retractMessageForEveryone = async (userId, message, extraLogIds = [
     console.warn('No se pudieron consultar los registros de envío del mensaje', error)
   }
 
-  const { deletedMessages, deletedLogs } = await deleteSelectedMessages(messageIds, [...logIds])
-  return { deletedCopies: copies.size, deletedIds: messageIds, deletedMessages, deletedLogs }
+  const result = await deleteSelectedMessages(messageIds, [...logIds])
+  return { deletedCopies: copies.size, deletedIds: messageIds, ...result }
 }
 
 // ── CLEANUP (borrado manual desde el perfil) ────────────
@@ -294,8 +296,9 @@ export const deleteSelectedMessages = async (messageIds = [], logIds = []) => {
   // Si getDoc devuelve permiso denegado porque las reglas desplegadas aún no
   // permiten `get` sobre documentos inexistentes (`resource == null`), no se
   // oculta el borrado ya confirmado por `deleteDoc`.
+  let verifyError = null
   if (ids.length) {
-    const stillThere = await Promise.allSettled(ids.map(id => getDoc(doc(db, 'reminders', id))))
+    const stillThere = await Promise.allSettled(ids.map(id => getDocFromServer(doc(db, 'reminders', id))))
     const remaining = stillThere.filter(
       result => result.status === 'fulfilled' && result.value.exists()
     ).length
@@ -304,6 +307,7 @@ export const deleteSelectedMessages = async (messageIds = [], logIds = []) => {
     }
     const verifyErrors = stillThere.filter(result => result.status === 'rejected')
     if (verifyErrors.length) {
+      verifyError = verifyErrors[0].reason?.code || verifyErrors[0].reason?.message || 'error de verificación'
       console.warn('No se pudo verificar la ausencia del documento tras el borrado', verifyErrors[0].reason)
     }
   }
@@ -315,7 +319,12 @@ export const deleteSelectedMessages = async (messageIds = [], logIds = []) => {
   )
   const deletedLogs = logResults.filter(result => result.status === 'fulfilled').length
 
-  return { deletedMessages: ids.length, deletedLogs }
+  return {
+    deletedMessages: ids.length,
+    deletedLogs,
+    verified: ids.length > 0 && !verifyError,
+    verifyError
+  }
 }
 
 export const deleteOldMessages = async (userId, days) => {

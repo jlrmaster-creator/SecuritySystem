@@ -125,6 +125,7 @@ export default function HomePage() {
   }
 
   const handleDelete = async (message) => {
+    const toastId = toast.loading('Eliminando mensaje...')
     try {
       // Solo se borra la copia propia: en un grupo el mensaje original y las
       // copias del resto de miembros se conservan. Si es una copia recibida,
@@ -137,27 +138,37 @@ export default function HomePage() {
               .map(share => share.id)
           ].filter(Boolean))]
         : []
-      await withTimeout(deleteReminder(message.id, logIds))
+      const result = await withTimeout(deleteReminder(message.id, logIds))
       removeReminders([message.id])
-      toast.success('Mensaje eliminado de tu cuenta')
+      if (result.verifyError) {
+        toast(`Borrado enviado (${result.deletedMessages}), sin confirmar en servidor: ${result.verifyError}`, { id: toastId, duration: 8000 })
+      } else {
+        toast.success(`Mensaje eliminado (${result.deletedMessages} verificado)`, { id: toastId, duration: 4000 })
+      }
     } catch (error) {
-      toast.error(error.message || 'No se pudo eliminar el mensaje')
+      toast.error(error.message || 'No se pudo eliminar el mensaje', { id: toastId, duration: 8000 })
     }
   }
 
   // Opción solo para el autor de un mensaje de grupo: borra el original y
   // todas las copias del resto de miembros.
   const handleRetract = async (message) => {
+    const toastId = toast.loading('Retirando mensaje para todos...')
     try {
       const originalId = message.originalId || message.id
       const extraLogIds = sentShares
         .filter(share => share.originalReminderId === originalId || share.reminderId === message.id)
         .map(share => share.id)
-      const { deletedIds } = await withTimeout(retractMessageForEveryone(user.uid, message, extraLogIds))
-      removeReminders(deletedIds)
-      toast.success('Mensaje retirado para todo el grupo')
+      const result = await withTimeout(retractMessageForEveryone(user.uid, message, extraLogIds))
+      removeReminders(result.deletedIds)
+      if (result.verifyError) {
+        toast(`Retirada enviada (${result.deletedMessages} docs), sin confirmar en servidor: ${result.verifyError}`, { id: toastId, duration: 8000 })
+      } else {
+        const logsPart = result.deletedLogs > 0 ? ` y ${result.deletedLogs} registros` : ''
+        toast.success(`Mensaje retirado (${result.deletedMessages} docs${logsPart} verificados)`, { id: toastId, duration: 4000 })
+      }
     } catch (error) {
-      toast.error(error.message || 'No se pudo retirar el mensaje')
+      toast.error(error.message || 'No se pudo retirar el mensaje', { id: toastId, duration: 8000 })
     }
   }
 
