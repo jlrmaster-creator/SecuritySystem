@@ -7,8 +7,23 @@ import { formatDateTime, formatMessageTime } from '../../utils/dateUtils'
 
 export default function ReminderCard({ reminder, onEdit, onDelete, onRetract, onReply, onOpen, threadColor, threadBackground, isOwn, canDelete, isRead, showReadStatus = false, ownMessageIcon }) {
   const [detailOpen, setDetailOpen] = useState(false)
+  const [confirmAction, setConfirmAction] = useState(null)
   // Retirar para todos es exclusivo del autor de un mensaje de grupo.
   const canRetract = isOwn && Boolean(reminder.groupId) && Boolean(onRetract)
+
+  const askConfirm = (action) => {
+    setDetailOpen(false)
+    setConfirmAction(action)
+  }
+  const closeConfirm = () => setConfirmAction(null)
+  const handleDeleteConfirm = async () => {
+    closeConfirm()
+    await onDelete?.(reminder)
+  }
+  const handleRetractConfirm = async () => {
+    closeConfirm()
+    await onRetract?.(reminder)
+  }
   // Los mensajes antiguos no guardaban icono: los propios usan el del perfil
   // actual y los recibidos muestran el icono por defecto.
   const iconId = isValidMessageIcon(reminder.messageIcon || (isOwn ? ownMessageIcon : ''))
@@ -78,8 +93,8 @@ export default function ReminderCard({ reminder, onEdit, onDelete, onRetract, on
         <ReminderDetail
           reminder={reminder}
           onEdit={isOwn ? () => { setDetailOpen(false); onEdit(reminder) } : null}
-          onDelete={canDelete ? () => { setDetailOpen(false); onDelete(reminder) } : null}
-          onRetract={canRetract ? () => { setDetailOpen(false); onRetract(reminder) } : null}
+          onDelete={canDelete ? () => askConfirm('delete') : null}
+          onRetract={canRetract ? () => askConfirm('retract') : null}
           onReply={onReply ? () => { setDetailOpen(false); onReply(reminder) } : null}
           canEdit={isOwn}
           canDelete={canDelete}
@@ -87,6 +102,41 @@ export default function ReminderCard({ reminder, onEdit, onDelete, onRetract, on
           onClose={() => setDetailOpen(false)}
           ownMessageIcon={ownMessageIcon}
         />
+      </Modal>
+
+      <Modal
+        open={Boolean(confirmAction)}
+        onClose={closeConfirm}
+        title={confirmAction === 'retract' ? 'Retirar mensaje' : 'Eliminar mensaje'}
+      >
+        {confirmAction === 'retract' ? (
+          <>
+            <p style={{ color: 'var(--text-secondary)', fontSize: '0.9375rem', lineHeight: 1.6 }}>
+              ¿Retirar "<strong>{reminder.title}</strong>" para todos los miembros del grupo?
+              Se borrará tu original y todas las copias. Esta acción no se puede deshacer.
+            </p>
+            <div style={{ display: 'flex', gap: 8 }}>
+              <button className="btn btn-secondary" style={{ flex: 1 }} onClick={closeConfirm}>Cancelar</button>
+              <button className="btn btn-danger" style={{ flex: 1 }} onClick={handleRetractConfirm}>Retirar para todos</button>
+            </div>
+          </>
+        ) : (
+          <>
+            <p style={{ color: 'var(--text-secondary)', fontSize: '0.9375rem', lineHeight: 1.6 }}>
+              ¿Eliminar "<strong>{reminder.title}</strong>"?
+              {reminder.groupId && ' Solo se quitará de tu cuenta: el resto del grupo conservará su copia.'}
+            </p>
+            <div style={{ display: 'flex', gap: 8 }}>
+              <button className="btn btn-secondary" style={{ flex: 1 }} onClick={closeConfirm}>Cancelar</button>
+              <button className="btn btn-danger" style={{ flex: 1 }} onClick={handleDeleteConfirm}>Eliminar solo para mí</button>
+            </div>
+            {canRetract && (
+              <button className="btn btn-danger btn-sm" style={{ width: '100%', marginTop: 4 }} onClick={handleRetractConfirm}>
+                Retirar mensaje para todos
+              </button>
+            )}
+          </>
+        )}
       </Modal>
     </>
   )

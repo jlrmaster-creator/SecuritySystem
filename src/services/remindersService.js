@@ -225,6 +225,49 @@ export const retractMessageForEveryone = async (userId, message) => {
 // la aplica cada usuario: borra sus propios documentos (mensajes escritos y
 // copias recibidas) con más de N días. Los mensajes que otros escribieron se
 // limpian cuando cada persona ejecuta su propia limpieza.
+// Firestore limita cada lote a 500 operaciones.
+const deleteRefsInBatches = async (refs) => {
+  let deleted = 0
+  let batch = writeBatch(db)
+  let pending = 0
+  for (const ref of refs) {
+    batch.delete(ref)
+    pending += 1
+    if (pending === 500) {
+      await batch.commit()
+      deleted += pending
+      batch = writeBatch(db)
+      pending = 0
+    }
+  }
+  if (pending > 0) {
+    await batch.commit()
+    deleted += pending
+  }
+  return deleted
+}
+
+// Borra exactamente los mensajes seleccionados en la pantalla (y sus registros
+// de envío). Usar los ids visibles evita que un mensaje quede tras limpiar
+// porque la consulta por ownerId no devolvió el mismo conjunto que la lista.
+export const deleteSelectedMessages = async (messageIds = [], logIds = []) => {
+  const uniqueIds = (ids) => [...new Set(ids.filter(Boolean))]
+  const messageRefs = uniqueIds(messageIds).map(id => doc(db, 'reminders', id))
+  const logRefs = uniqueIds(logIds).map(id => doc(db, 'sharedReminders', id))
+
+  const deletedMessages = await deleteRefsInBatches(messageRefs)
+
+  let deletedLogs = 0
+  try {
+    deletedLogs = await deleteRefsInBatches(logRefs)
+  } catch (error) {
+    // Los registros son metadatos: si las reglas aún no permiten borrarlos,
+    // los mensajes ya se eliminaron y no queremos mostrar un falso error.
+    console.warn('No se pudieron limpiar los registros de envío', error)
+  }
+  return { deletedMessages, deletedLogs }
+}
+
 export const deleteOldMessages = async (userId, days) => {
   const retentionDays = Math.max(1, Math.floor(Number(days) || 7))
   const cutoff = Date.now() - retentionDays * 24 * 60 * 60 * 1000
@@ -241,28 +284,6 @@ export const deleteOldMessages = async (userId, days) => {
     return millis > 0 && millis < cutoff
   }
 
-  // Firestore limita cada lote a 500 operaciones.
-  const deleteInBatches = async (refs) => {
-    let deleted = 0
-    let batch = writeBatch(db)
-    let pending = 0
-    for (const ref of refs) {
-      batch.delete(ref)
-      pending += 1
-      if (pending === 500) {
-        await batch.commit()
-        deleted += pending
-        batch = writeBatch(db)
-        pending = 0
-      }
-    }
-    if (pending > 0) {
-      await batch.commit()
-      deleted += pending
-    }
-    return deleted
-  }
-
   const messages = await getDocs(query(
     collection(db, 'reminders'),
     where('ownerId', '==', userId)
@@ -270,7 +291,7 @@ export const deleteOldMessages = async (userId, days) => {
   const messageRefs = messages.docs
     .filter(snap => isExpired(snap.data().createdAt))
     .map(snap => snap.ref)
-  const deletedMessages = await deleteInBatches(messageRefs)
+  const deletedMessages = await deleteRefsInBatches(messageRefs)
 
   // Los registros de envío (sharedReminders) son metadatos de esos mensajes:
   // se limpian después y de forma tolerante a fallos, porque mientras no se
@@ -286,7 +307,7 @@ export const deleteOldMessages = async (userId, days) => {
         .filter(snap => isExpired(snap.data().createdAt))
         .map(snap => [snap.id, snap.ref])
     ).values()]
-    deletedLogs = await deleteInBatches(logRefs)
+    deletedLogs = await deleteRefsInBatches(logRefs)
   } catch (error) {
     console.warn('No se pudieron limpiar los registros de envío', error)
   }

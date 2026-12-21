@@ -37,8 +37,20 @@ export const RemindersProvider = ({ children }) => {
 
   const pendingCount = reminders.filter(r => r.isShared && r.status === 'pending').length
 
+  // Quita de la lista y de la caché local los mensajes que acaban de borrarse,
+  // para que no vuelvan a aparecer al recargar antes de que llegue el snapshot.
+  const removeReminders = (ids) => {
+    if (!user || !cacheKey || !ids?.length) return
+    const removed = new Set(ids)
+    setReminders(current => {
+      const next = current.filter(item => !removed.has(item.id))
+      try { localStorage.setItem(cacheKey, JSON.stringify(next)) } catch {}
+      return next
+    })
+  }
+
   return (
-    <RemindersContext.Provider value={{ reminders, sentShares, receivedShares, pendingCount }}>
+    <RemindersContext.Provider value={{ reminders, sentShares, receivedShares, pendingCount, removeReminders }}>
       {children}
     </RemindersContext.Provider>
   )

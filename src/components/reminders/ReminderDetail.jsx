@@ -1,34 +1,19 @@
-import { useMemo, useState } from 'react'
+import { useMemo } from 'react'
 import { useReminders } from '../../context/RemindersContext'
-import { EditIcon, DeleteIcon, ShareIcon, MessageIconGlyph } from '../shared/Icons'
+import { EditIcon, DeleteIcon, MessageIconGlyph } from '../shared/Icons'
 import { isValidMessageIcon } from '../../utils/messageIcons'
 import { formatDateTime } from '../../utils/dateUtils'
-import toast from 'react-hot-toast'
 
 export default function ReminderDetail({ reminder, onEdit, onDelete, onRetract, onReply, canEdit = false, canDelete = false, canRetract = false, onClose, ownMessageIcon }) {
   const { sentShares } = useReminders()
-  const [confirmOpen, setConfirmOpen] = useState(false)
   const shares = useMemo(() =>
     !reminder.isShared
       ? sentShares.filter(s => s.originalReminderId === reminder.id)
       : [],
     [sentShares, reminder.id, reminder.isShared]
   )
-  const handleDelete = () => setConfirmOpen(true)
   const iconId = isValidMessageIcon(reminder.messageIcon || (reminder.isShared ? '' : ownMessageIcon))
   const messageTime = formatDateTime(reminder.createdAt || reminder.updatedAt)
-
-  const handleDeleteConfirm = async () => {
-    setConfirmOpen(false)
-    onClose?.()
-    await onDelete?.(reminder)
-  }
-
-  const handleRetractConfirm = async () => {
-    setConfirmOpen(false)
-    onClose?.()
-    await onRetract?.(reminder)
-  }
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 20, position: 'relative' }}>
@@ -133,39 +118,12 @@ export default function ReminderDetail({ reminder, onEdit, onDelete, onRetract, 
             </button>
           )}
         </div>
-        {canDelete && !confirmOpen && (
-          <button className="btn btn-danger btn-sm" style={{ flex: 1 }} onClick={handleDelete}>
+        {canDelete && (
+          <button className="btn btn-danger btn-sm" style={{ flex: 1 }} onClick={() => onDelete?.(reminder)}>
             <DeleteIcon /> Eliminar
           </button>
         )}
       </div>
-
-      {confirmOpen && (
-        <div className="card" style={{ padding: 14, display: 'flex', flexDirection: 'column', gap: 12 }}>
-          <p style={{ color: 'var(--text-secondary)', fontSize: '0.9375rem', lineHeight: 1.5 }}>
-            ¿Eliminar "<strong>{reminder.title}</strong>"?
-            {reminder.groupId && ' Solo se quitará de tu cuenta: el resto del grupo conservará su copia.'}
-          </p>
-          <div style={{ display: 'flex', gap: 8 }}>
-            <button className="btn btn-secondary btn-sm" style={{ flex: 1 }} onClick={() => setConfirmOpen(false)}>
-              Cancelar
-            </button>
-            <button className="btn btn-danger btn-sm" style={{ flex: 1 }} onClick={handleDeleteConfirm}>
-              Eliminar solo para mí
-            </button>
-          </div>
-          {canRetract && onRetract && (
-            <div style={{ paddingTop: 10, borderTop: '1px solid var(--border-glass)' }}>
-              <p style={{ marginBottom: 10, color: 'var(--text-secondary)', fontSize: '0.8125rem', lineHeight: 1.6 }}>
-                Como autor, también puedes retirarlo para todo el grupo.
-              </p>
-              <button className="btn btn-danger btn-sm" style={{ width: '100%' }} onClick={handleRetractConfirm}>
-                Retirar mensaje para todos
-              </button>
-            </div>
-          )}
-        </div>
-      )}
     </div>
   )
 }

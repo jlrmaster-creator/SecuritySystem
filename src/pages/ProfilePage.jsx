@@ -3,7 +3,7 @@ import { useReminders } from '../context/RemindersContext'
 import { logoutUser, updateUserSettings } from '../services/authService'
 import { useState, useEffect, useMemo } from 'react'
 import { subscribeToUserGroups } from '../services/groupsService'
-import { deleteOldMessages } from '../services/remindersService'
+import { deleteSelectedMessages } from '../services/remindersService'
 import Header from '../components/layout/Header'
 import Modal from '../components/shared/Modal'
 import { LogoutIcon, MessageIconGlyph } from '../components/shared/Icons'
@@ -12,7 +12,7 @@ import toast from 'react-hot-toast'
 
 export default function ProfilePage() {
   const { user, profile, refreshProfile } = useAuth()
-  const { reminders, receivedShares } = useReminders()
+  const { reminders, sentShares, receivedShares, removeReminders } = useReminders()
   const [groups, setGroups] = useState([])
   const [retentionDays, setRetentionDays] = useState(7)
   const [savingRetention, setSavingRetention] = useState(false)
@@ -44,8 +44,8 @@ export default function ProfilePage() {
     [receivedShares]
   )
 
-  // Mensajes de esta cuenta más antiguos que la retención configurada
-  const expiredCount = useMemo(() => {
+  // Mensajes de esta cuenta más antiguos que la retención configurada.
+  const expiredMessages = useMemo(() => {
     const toMillis = (value) => {
       if (!value) return 0
       if (typeof value.toMillis === 'function') return value.toMillis()
@@ -57,8 +57,21 @@ export default function ProfilePage() {
     return reminders.filter(message => {
       const millis = toMillis(message.createdAt)
       return millis > 0 && millis < cutoff
-    }).length
+    })
   }, [reminders, days])
+  const expiredCount = expiredMessages.length
+
+  const expiredLogIds = useMemo(() => {
+    const ids = new Set(expiredMessages.map(message => message.sharedReminderId).filter(Boolean))
+    const messageIds = new Set(expiredMessages.map(message => message.id))
+    ;[...sentShares, ...receivedShares].forEach(share => {
+      if (
+        messageIds.has(share.reminderId) ||
+        messageIds.has(share.originalReminderId)
+      ) ids.add(share.id)
+    })
+    return [...ids]
+  }, [expiredMessages, sentShares, receivedShares])
 
   const handleLogout = async () => {
     try { await logoutUser() }
@@ -99,7 +112,9 @@ export default function ProfilePage() {
     setCleanupOpen(false)
     setCleaning(true)
     try {
-      const { deletedMessages, deletedLogs } = await deleteOldMessages(user.uid, days)
+      const ids = expiredMessages.map(message => message.id)
+      const { deletedMessages, deletedLogs } = await deleteSelectedMessages(ids, expiredLogIds)
+      removeReminders(ids)
       if (deletedMessages === 0 && deletedLogs === 0) {
         toast('No hay mensajes antiguos que eliminar')
       } else {
